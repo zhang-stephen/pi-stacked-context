@@ -400,3 +400,171 @@ describe("nested settings bridge", () => {
     });
   });
 });
+
+describe("project adapter inheritance", () => {
+  async function readLayer(file: string): Promise<Record<string, unknown>> {
+    return JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+  }
+
+  function adaptersOf(layer: Record<string, unknown>): unknown {
+    return (layer.skills as Record<string, unknown> | undefined)?.adapters;
+  }
+
+  it("composes project adapter overrides with the inherited global channels", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: {
+        adapters: {
+          dsh: { global: "~/.dsh", local: "**/.dsh" },
+          claude: { global: "~/.claude" },
+        },
+      },
+    });
+    await mkdir(path.dirname(fixture.projectSettings), { recursive: true });
+    await writeFile(
+      fixture.projectSettings,
+      JSON.stringify({ version: 1, skills: { adapters: { dsh: { local: "packages/**/.dsh" } } } }),
+    );
+
+    const loaded = await createStore(fixture).load({ trustedProject: true });
+    assert.deepEqual(loaded.effective["skills.adapters"], {
+      dsh: { global: "~/.dsh", local: "packages/**/.dsh" },
+      claude: { global: "~/.claude" },
+    });
+    assert.equal(loaded.layers.project["skills.adapters"] === undefined, false);
+    assert.equal(loaded.layers.global["skills.adapters"] === undefined, false);
+  });
+
+  it("stores project adapter edits as overrides without pinning inherited channels", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: {
+        adapters: {
+          dsh: { global: "~/.dsh", local: "**/.dsh" },
+          claude: { global: "~/.claude" },
+        },
+      },
+    });
+    const store = createStore(fixture);
+    const loaded = await store.load({ trustedProject: true });
+
+    const saved = await store.save(
+      {
+        ...loaded.effective,
+        "skills.adapters": {
+          dsh: { global: "~/.dsh", local: "packages/**/.dsh" },
+          claude: { global: "~/.claude" },
+        },
+      },
+      { scope: "project", trustedProject: true },
+    );
+
+    assert.deepEqual(adaptersOf(await readLayer(fixture.projectSettings)), {
+      dsh: { local: "packages/**/.dsh" },
+    });
+    assert.deepEqual(saved.loaded.effective["skills.adapters"], {
+      dsh: { global: "~/.dsh", local: "packages/**/.dsh" },
+      claude: { global: "~/.claude" },
+    });
+  });
+
+  it("restores inheritance by removing a project override", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: { adapters: { dsh: { global: "~/.dsh", local: "**/.dsh" } } },
+    });
+    await mkdir(path.dirname(fixture.projectSettings), { recursive: true });
+    await writeFile(
+      fixture.projectSettings,
+      JSON.stringify({ version: 1, skills: { adapters: { dsh: { local: "packages/**/.dsh" } } } }),
+    );
+
+    const store = createStore(fixture);
+    const loaded = await store.load({ trustedProject: true });
+    assert.deepEqual(loaded.effective["skills.adapters"], {
+      dsh: { global: "~/.dsh", local: "packages/**/.dsh" },
+    });
+
+    await store.save(
+      {
+        ...loaded.effective,
+        "skills.adapters": { dsh: { global: "~/.dsh", local: "**/.dsh" } },
+      },
+      { scope: "project", trustedProject: true },
+    );
+
+    assert.equal(
+      adaptersOf(await readLayer(fixture.projectSettings)),
+      undefined,
+      "matching the inherited value removes the project adapters key",
+    );
+    const globalLayer = await readLayer(fixture.globalSettings);
+    assert.deepEqual(adaptersOf(globalLayer), { dsh: { global: "~/.dsh", local: "**/.dsh" } });
+    const reloaded = await store.load({ trustedProject: true });
+    assert.deepEqual(reloaded.effective["skills.adapters"], {
+      dsh: { global: "~/.dsh", local: "**/.dsh" },
+    });
+  });
+
+  it("keeps explicit disables and non-declarable names as project overrides", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: { adapters: { dsh: { global: "~/.dsh" } } },
+    });
+    const store = createStore(fixture);
+    const loaded = await store.load({ trustedProject: true });
+
+    await store.save(
+      {
+        ...loaded.effective,
+        "skills.adapters": {
+          dsh: { global: null },
+          "team.alpha": { local: "**/.team" },
+        },
+      },
+      { scope: "project", trustedProject: true },
+    );
+
+    assert.deepEqual(adaptersOf(await readLayer(fixture.projectSettings)), {
+      dsh: { global: null },
+      "team.alpha": { local: "**/.team" },
+    });
+    const reloaded = await store.load({ trustedProject: true });
+    assert.deepEqual(reloaded.effective["skills.adapters"], {
+      dsh: { global: null },
+      "team.alpha": { local: "**/.team" },
+    });
+    assert.deepEqual(adaptersOf(await readLayer(fixture.globalSettings)), {
+      dsh: { global: "~/.dsh" },
+    });
+  });
+
+  it("never reads a project adapter override for an untrusted project", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: { adapters: { dsh: { global: "~/.dsh" } } },
+    });
+    await mkdir(path.dirname(fixture.projectSettings), { recursive: true });
+    await writeFile(
+      fixture.projectSettings,
+      JSON.stringify({ version: 1, skills: { adapters: { dsh: { global: null } } } }),
+    );
+
+    const store = createStore(fixture);
+    const loaded = await store.load({ trustedProject: false });
+    assert.deepEqual(loaded.effective["skills.adapters"], { dsh: { global: "~/.dsh" } });
+    await assert.rejects(
+      () =>
+        store.save(loaded.effective, {
+          scope: "project",
+          trustedProject: false,
+        }),
+      /project|trusted/i,
+    );
+  });
+});

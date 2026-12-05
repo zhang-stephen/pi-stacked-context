@@ -16,15 +16,18 @@ import {
 } from "pi-extension-settings-tui";
 import {
   type AdapterMap,
+  adapterMapDelta,
   adapterMapProblem,
   adapterMapSummary,
   cloneAdapterMap,
   createAdapterEditorRoute,
+  mergeAdapterMaps,
 } from "./adapters-editor.js";
 import { BUDGET_MAX_BYTES, BUDGET_MIN_BYTES } from "./defaults.js";
 import { createSettingsPort, settingsLayerPaths } from "./settings.js";
 
 const SETTINGS_FILE = "stacked-context/settings.json";
+const ADAPTERS_FIELD = "skills.adapters";
 
 /**
  * The dialog edits flat field keys, while the settings file keeps the documented
@@ -50,7 +53,7 @@ function budgetField(tab: string, label: string, defaultValue: number) {
  */
 function adapterField(tab: string, globalAdapters: AdapterMap): FieldMap {
   return {
-    "skills.adapters": field.custom<AdapterMap>({
+    [ADAPTERS_FIELD]: field.custom<AdapterMap>({
       tab,
       label: "Adapters",
       description:
@@ -293,7 +296,7 @@ export async function readGlobalAdapters(options: { readonly cwd: string }): Pro
   const port = createSettingsPort({ cwd: options.cwd });
   const snapshot = await port.readLayer("global");
   return cloneAdapterMap(
-    snapshot.data === null ? undefined : readNested(snapshot.data, "skills.adapters"),
+    snapshot.data === null ? undefined : readNested(snapshot.data, ADAPTERS_FIELD),
   );
 }
 
@@ -302,6 +305,11 @@ export async function readGlobalAdapters(options: { readonly cwd: string }): Pro
  * JSON adapter still performs every read and write, so atomic replacement,
  * `0o600` permissions, symlink refusal, the size cap, and concurrency checks are
  * unchanged.
+ *
+ * The adapter map is the one object-valued field, so this bridge also keeps its
+ * inheritance semantics: a project read composes the inherited global channels,
+ * and a project write stores only the channels that differ, so an omitted channel
+ * keeps inheriting instead of being pinned to a snapshot.
  */
 export function createStackedContextSettingsAdapter(options: {
   readonly cwd: string;
@@ -316,6 +324,16 @@ export function createStackedContextSettingsAdapter(options: {
   });
   const lastLayer = new Map<SettingsScope, Record<string, unknown> | null>();
 
+  async function readNestedLayer(scope: SettingsScope): Promise<Record<string, unknown> | null> {
+    const result = await jsonAdapter.readLayer(scope);
+    return isPlainRecord(result.data) ? stripSecretKeys(result.data).cleaned : null;
+  }
+
+  function adapterLayer(layer: Record<string, unknown> | null): AdapterMap | undefined {
+    const value = layer === null ? undefined : readNested(layer, ADAPTERS_FIELD);
+    return isPlainRecord(value) ? cloneAdapterMap(value) : undefined;
+  }
+
   return {
     getPaths() {
       return jsonAdapter.getPaths?.() ?? {};
@@ -324,15 +342,28 @@ export function createStackedContextSettingsAdapter(options: {
       const result = await jsonAdapter.readLayer(scope);
       const nested = isPlainRecord(result.data) ? stripSecretKeys(result.data).cleaned : null;
       lastLayer.set(scope, nested);
-      return {
-        data: flattenSettingsLayer(nested, schema),
-        hash: result.hash,
-        exists: result.exists,
-      };
+      const flat = flattenSettingsLayer(nested, schema);
+      const projectAdapters = scope === "project" ? adapterLayer(nested) : undefined;
+      if (flat !== null && projectAdapters !== undefined) {
+        const inherited = adapterLayer(await readNestedLayer("global")) ?? {};
+        flat[ADAPTERS_FIELD] = mergeAdapterMaps(inherited, projectAdapters);
+      }
+      return { data: flat, hash: result.hash, exists: result.exists };
     },
     async writeLayer(scope, data, writeOptions) {
       const previous = lastLayer.get(scope) ?? null;
-      const nested = applySettingsLayer(previous, data, schema);
+      const payload: Record<string, unknown> = { ...data };
+      const adapters = scope === "project" ? data[ADAPTERS_FIELD] : undefined;
+      if (isPlainRecord(adapters)) {
+        const inherited = adapterLayer(await readNestedLayer("global")) ?? {};
+        const delta = adapterMapDelta(cloneAdapterMap(adapters), inherited);
+        if (Object.keys(delta).length === 0) {
+          delete payload[ADAPTERS_FIELD];
+        } else {
+          payload[ADAPTERS_FIELD] = delta;
+        }
+      }
+      const nested = applySettingsLayer(previous, payload, schema);
       const result = await jsonAdapter.writeLayer(scope, nested, writeOptions);
       lastLayer.set(scope, nested);
       return result;
