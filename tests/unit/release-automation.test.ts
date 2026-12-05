@@ -63,18 +63,23 @@ describe("release automation CI", () => {
       false,
       "the check job must not carry a job-level if guard: a skipped job still waits for approval on pull requests",
     );
-    assert.match(
-      readCiWorkflowSource(),
-      /runs-on:\s*\$\{\{\s*matrix\.os\s*\}\}/,
-      "the check job must run on the matrix OS",
+    assert.equal(
+      check["runs-on"],
+      "ubuntu-latest",
+      "the check job must run on Ubuntu only: Windows path behavior is covered by pure unit tests",
     );
     assert.deepEqual(
       check.strategy,
       {
         "fail-fast": false,
-        matrix: { os: ["ubuntu-latest", "windows-latest"], node: ["22", "24"] },
+        matrix: { node: ["22", "24", "26"] },
       },
-      "the Ubuntu/Windows Node 22/24 matrix must stay unchanged",
+      "the Ubuntu Node 22/24/26 matrix must stay unchanged",
+    );
+    assert.doesNotMatch(
+      readCiWorkflowSource(),
+      /windows/i,
+      "ci.yml must not declare a Windows runner",
     );
   });
 });
