@@ -38,7 +38,7 @@ Separate standard Agent Skills discovery from user-declared adapters, reduce not
 - Pi host peer dependencies remain `*`.
 - Full and omit-dev npm audits must both report zero vulnerabilities before every release.
 - Do not add pull-request CI, a custom reload command, a watcher, a standalone status window, or a replacement persistence engine.
-- The nested editor remains a local commit until the operator explicitly approves pushing it after `pi -e` testing.
+- Publication requires operator approval; the operator decides case by case whether an interactive `pi -e` trial is needed.
 
 ## Verification
 

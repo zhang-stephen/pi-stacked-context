@@ -6,7 +6,7 @@ It discovers skill roots on disk and hands the physical directories to Pi, which
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
 The npm registry's `latest` tag serves `2.1.0`.
 The Agent Skills source-model amendment released its breaking source model in `2.0.0` and diagnostics/compact status in `2.1.0`.
-The nested adapter editor is a local draft awaiting the operator's `pi -e` trial; it is not pushed or published yet, so `latest` keeps `2.1.0`.
+The nested adapter editor and subcommand completion are implemented locally and queued for release; they are not pushed or published yet, so `latest` keeps `2.1.0`.
 
 ## Install
 
@@ -279,7 +279,7 @@ Escape dismisses the editor and discards edits that were not applied with `Save 
 - In Project scope, inherited channels are labelled `(inherited)`, and `Restore inherited ...` drops one project override instead of touching global configuration.
 - Adapter entries that the editor cannot edit, such as a name outside the grammar, are left unchanged when the dialog saves.
 
-The nested editor is committed locally for an operator `pi -e` trial and is not pushed or published until the operator accepts the interaction.
+The nested editor has passed local verification and is queued for release.
 The equivalent JSON for adding one adapter and setting both channels is:
 
 ```json
@@ -441,11 +441,11 @@ Warnings and errors raised while handling a tool result are summarized to the us
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
-| Subcommand argument completion for `/stacked-context` | Local draft awaiting operator `pi -e` acceptance; not published |
+| Subcommand argument completion for `/stacked-context` | Implemented locally; queued for release |
 | Settings dialog and provenance display | Released in the `1.3.0` milestone |
 | Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
 | Compact status, notification grouping, and silent normal absence | Released in the `2.1.0` milestone |
-| Nested adapter editor and channel editing in the settings dialog | Local draft awaiting operator `pi -e` acceptance; not published |
+| Nested adapter editor and channel editing in the settings dialog | Implemented locally; queued for release |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
 
 ## Compatibility

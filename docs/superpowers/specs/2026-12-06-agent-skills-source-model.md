@@ -160,7 +160,8 @@ The subroute lists declared adapters, adds a safely named adapter, selects an ad
 It operates inside the same settings dialog and preserves Global/Project scopes, provenance, untrusted locking, delegated persistence, and native `/reload` behavior.
 
 Before the final milestone, declared adapters may use dynamically generated flat fields so the source-model milestone remains operable without the draft editor.
-The nested editor is committed locally for operator testing through `pi -e` and is not pushed or published until the operator accepts the interaction.
+The nested editor receives local verification before publication.
+The operator decides whether an interactive trial is needed for the current change.
 
 ## Breaking Changes and Migration
 
@@ -245,7 +246,7 @@ Only the source-model milestone is permitted to change already released defaults
 - Normally absent instruction files and rule-pack directories produce no diagnostics.
 - Repeated diagnostics do not create notification storms.
 - Status contains no effective JSON or duplicate adapter detail table.
-- The nested editor passes local verification and an operator `pi -e` trial before publication.
+- The nested editor passes local verification and receives operator approval before publication.
 - README and the amendment agree with each shipped milestone.
 - Full checks pass on Ubuntu with Node 22, 24, and 26 before releases after 2.0.0.
 - Windows path behavior is covered by pure string unit tests without a Windows GitHub Actions runner.

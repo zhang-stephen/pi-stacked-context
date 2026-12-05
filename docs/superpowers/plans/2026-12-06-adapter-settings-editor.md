@@ -22,13 +22,14 @@ Use focused commits for the adapter collection route, channel editing, and docum
 - [x] Update README with the nested interaction and equivalent JSON examples.
 - [x] Run fresh full verification and both zero-vulnerability audits.
 - [x] Complete the local Conventional Commit series with clear user-facing `feat` subjects and updated plan/STATUS state; do not push.
-- [ ] Give the operator the exact absolute `pi -e` command and a focused trial checklist.
+- [x] Give the operator the exact absolute `pi -e` command and a focused trial checklist.
 
 ## Acceptance Gate
 
-The operator trials the local draft and explicitly approves or requests changes.
+The operator decides case by case whether unit tests, controller verification, an interactive trial, or a combination is sufficient.
+Publication requires operator approval.
 Requested changes receive new local commits and fresh verification; shared history is never amended.
-No push, release PR, or publication occurs before acceptance.
+CI and release verification remain mandatory.
 
 ## Controller Review and Release
 
@@ -37,7 +38,7 @@ After acceptance, review the complete local diff, push the exact accepted commit
 ## Release Log
 
 The functional local draft and its README are committed on `master` at `391437ec4155c80872778f42c0e243e683764348`; this evidence commit is docs-only.
-The draft is awaiting the operator's `pi -e` trial.
+The draft is ready for controller release review after operator approval.
 No push, release PR, version, changelog, or publication happened for it, and the npm `latest` tag remains `2.1.0`.
 The exact draft HEAD, verification results, and operator trial checklist are recorded in `.superpowers/sdd/2026-12-06-agent-skills-source-model/milestone-3-report.md`.
 No version is assigned before release-please runs after acceptance.
