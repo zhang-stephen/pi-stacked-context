@@ -20,12 +20,20 @@ export interface SettingsLayerSnapshot {
   readonly diagnostics: Diagnostic[];
 }
 
+/** Settings files that a status report can name even when a layer was skipped. */
+export interface SettingsLayerPaths {
+  readonly global: string;
+  readonly project: string;
+}
+
 /**
  * Narrow port over the settings library. Layers are read on demand so the
  * caller decides whether a project layer may be touched at all.
  */
 export interface SettingsPort {
   readLayer(scope: SettingsScope): Promise<SettingsLayerSnapshot>;
+  /** Scope path without reading the file, when the port knows it. */
+  pathFor?(scope: SettingsScope): string;
 }
 
 export interface SettingsPortOptions {
@@ -52,12 +60,38 @@ const settingsStorageSchema = defineSettings({
   fields: {},
 });
 
+/**
+ * Configuration plus the raw layers and settings paths that only read-only
+ * operations need. `loadConfiguration` keeps the narrower shared contract.
+ */
+export interface LoadedConfigurationDetail extends LoadedConfiguration {
+  readonly layers: {
+    readonly global: ConfigurationLayer;
+    readonly project: ConfigurationLayer;
+  };
+  readonly paths: SettingsLayerPaths;
+  readonly present: { readonly global: boolean; readonly project: boolean };
+}
+
+/** Resolves a scope path without reading the file, so untrusted projects stay unread. */
+export function settingsLayerPaths(options: SettingsPortOptions): SettingsLayerPaths {
+  const agentDir = path.resolve(options.agentDir ?? resolveDefaultAgentDir());
+  const cwd = path.resolve(options.cwd);
+  return {
+    global: resolveScopeFilePath(settingsStorageSchema, "global", { agentDir, cwd }),
+    project: resolveScopeFilePath(settingsStorageSchema, "project", { agentDir, cwd }),
+  };
+}
+
 export function createSettingsPort(options: SettingsPortOptions): SettingsPort {
   const agentDir = path.resolve(options.agentDir ?? resolveDefaultAgentDir());
   const cwd = path.resolve(options.cwd);
   const adapter = createJsonFileStorageAdapter(settingsStorageSchema, { agentDir, cwd });
 
   return {
+    pathFor(scope) {
+      return resolveScopeFilePath(settingsStorageSchema, scope, { agentDir, cwd });
+    },
     async readLayer(scope) {
       const settingsPath = resolveScopeFilePath(settingsStorageSchema, scope, { agentDir, cwd });
       try {
@@ -84,9 +118,32 @@ export async function loadConfiguration(
   cwd: string,
   port?: SettingsPort,
 ): Promise<LoadedConfiguration> {
+  const detail = await loadConfigurationDetail(ctx, cwd, port);
+  return {
+    config: detail.config,
+    diagnostics: detail.diagnostics,
+    provenance: detail.provenance,
+  };
+}
+
+/**
+ * Builds the effective configuration from defaults, global settings, and the
+ * project settings of a trusted project. The project layer is never read for
+ * an untrusted project, but its path is still known for diagnostics.
+ */
+export async function loadConfigurationDetail(
+  ctx: ConfigurationContext,
+  cwd: string,
+  port?: SettingsPort,
+): Promise<LoadedConfigurationDetail> {
   const resolvedCwd = path.resolve(cwd);
   const trusted = ctx.isProjectTrusted();
   const settingsPort = port ?? createSettingsPort({ cwd: resolvedCwd });
+  const defaultPaths = settingsLayerPaths({ cwd: resolvedCwd });
+  const paths: SettingsLayerPaths = {
+    global: settingsPort.pathFor?.("global") ?? defaultPaths.global,
+    project: settingsPort.pathFor?.("project") ?? defaultPaths.project,
+  };
   const diagnostics: Diagnostic[] = [];
 
   const globalSnapshot = await readLayerSafely(settingsPort, "global");
@@ -96,9 +153,11 @@ export async function loadConfiguration(
 
   let projectLayer: ConfigurationLayer = {};
   let projectSettingsPath: string | undefined;
+  let projectPresent = false;
   if (trusted) {
     const projectSnapshot = await readLayerSafely(settingsPort, "project");
     projectSettingsPath = projectSnapshot.path;
+    projectPresent = projectSnapshot.data !== null;
     diagnostics.push(...projectSnapshot.diagnostics);
     const parsedProject = parseConfigurationLayer(
       projectSnapshot.data,
@@ -113,6 +172,7 @@ export async function loadConfiguration(
         "info",
         "project-settings-untrusted",
         "Project settings were not read because the project is not trusted.",
+        { sourcePath: paths.project },
       ),
     );
   }
@@ -133,6 +193,12 @@ export async function loadConfiguration(
     config: merged.config,
     diagnostics: [...diagnostics, ...merged.diagnostics],
     provenance: merged.provenance,
+    layers: {
+      global: globalLayer.layer,
+      project: projectLayer,
+    },
+    paths: { global: globalSnapshot.path, project: paths.project },
+    present: { global: globalSnapshot.data !== null, project: projectPresent },
   };
 }
 

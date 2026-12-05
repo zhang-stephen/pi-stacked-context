@@ -3,9 +3,9 @@
 `pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses and adds directory-scoped instructions and additive rule packs.
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
-**Milestone status.** Configured skill discovery, its shared configuration layer, directory instructions, and additive rule packs are implemented in `master`.
-The settings dialog and the operational commands are not released yet; see the support matrix below.
-The npm registry currently serves `pi-stacked-context@1.1.0` with skill discovery and directory instructions, so additive rule packs arrive in the next release-please release.
+**Milestone status.** All four functional milestones are implemented in `master`: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
+The settings dialog and the three operational commands are part of the next release-please release; see the support matrix below.
+The npm registry serves the last published milestone until that release completes.
 
 ## Install
 
@@ -162,6 +162,65 @@ Directory symlinks are never followed during project scans, so recursive cycles 
 Rule scans skip the same built-in directory names at any depth and never follow directory symlinks.
 Explicit user-level global directories may resolve through symlinks.
 
+## Operations and diagnostics
+
+The extension defines exactly three commands under one `stacked-context` command handler:
+
+| Command | Behavior |
+| --- | --- |
+| `/stacked-context settings` | Open the native Global/Project settings editor |
+| `/stacked-context status` | Print effective configuration, provenance, discovery state, and diagnostics |
+| `/stacked-context explain <path>` | Explain the instruction and rule state that applies to one path |
+
+There is no extension reload command.
+`/stacked-context reload` is rejected with guidance to use Pi's native `/reload` command instead.
+
+### Settings editor
+
+Settings editing, provenance display, and persistence are delegated to `pi-extension-settings-tui`.
+The dialog edits the four built-in adapters, feature switches, budgets, root markers, ignore patterns, and user-level UI settings.
+Additional adapter names are read from `settings.json` and preserved when the dialog saves; edit those names in the JSON file.
+
+- Global settings are available in every project.
+- Project settings are editable only when the project is trusted; an untrusted project shows Project scope as locked.
+- The library keeps its atomic replace, `0o600` permissions, symlink refusal, 64 KiB settings cap, and concurrency check.
+- The editor's own Reload action reloads its form state from disk. It is not Pi's resource reload.
+- After saving, the extension states that native `/reload` is required for full resource rediscovery and reconstruction.
+- Saving never starts a watcher, rediscovery pass, or extension reload.
+
+### Status
+
+`/stacked-context status` is read-only and reuses the same configuration, skill discovery, instruction state, and rule state as normal operation.
+It reports:
+
+- Session cwd, project trust, workspace root, and matched root marker.
+- Global and project settings paths, including a project path that is known but ignored because the project is untrusted.
+- Every effective value with provenance: `Default`, `Global`, `Project`, `Disabled by global policy`, `Clamped by budget policy`, or `Ignored because project is untrusted`.
+- Adapter raw and effective `global`/`project` values, including disabled channels.
+- Final skill roots, scan duration, and discovery diagnostics.
+- Known instruction snapshots with scope, content hash, byte size, revision, and visible or pruned state, plus the visible byte total and current generation.
+- Active rule scopes with scope reference, content hash, byte size, source count, revision, and pointer state.
+- User-level UI settings and the latest recorded warning or error snapshots.
+
+### Explain
+
+`/stacked-context explain <path>` resolves a file or directory against the session cwd and reports, without modifying context or reading unrelated session content:
+
+- Canonical target, target kind, session cwd, workspace root, and root marker.
+- The instruction candidate chain from cwd to the target directory, with native entries marked as excluded.
+- Selected instruction sources, scope labels, content hashes, revisions, and whether each snapshot is visible or recoverable.
+- The rule scope, stable scope reference, active bundle hash, sources, activation and pointer state, and budget.
+- Recovery instructions for pruned rule bodies through `stacked_context_rules` and the stable scope reference.
+- Recorded warning and error snapshots for configuration, instructions, and rules.
+
+### Diagnostic persistence
+
+Actionable diagnostics are recorded as bounded, branch-local history with stable `resource#sequence` references.
+Informational passes are reproduced from live state instead of being persisted.
+Diagnostics state uses its own session entry kind, so instruction snapshots and rule bundles are never mixed with reporting history.
+Resume and tree navigation restore only the selected branch's recorded diagnostics, and compaction or native `/reload` starts a new diagnostics generation.
+If diagnostics recording or rendering fails, instruction injection and rule tool results keep working.
+
 ## Configuration
 
 ```text
@@ -212,6 +271,7 @@ Project settings cannot raise a global budget, re-enable a disabled feature, or 
 Native `/reload` reconstructs configuration and candidates from disk.
 It also clears cached instruction snapshots and their visible bookkeeping, and persists a reset generation, so the next read captures current source content and a resume that follows reload cannot restore replaced snapshots.
 Active rule scopes are re-read with stable references, and their pointers are reconciled against the rebuilt transcript.
+Diagnostics history also starts a new generation without resetting unrelated session state.
 There is no extension reload command and no filesystem watcher; every discovery pass recomputes its result, so added directories appear and removed directories disappear after reload.
 
 ## Diagnostics
@@ -221,7 +281,7 @@ Sensitive environment values are never printed; a missing variable is reported b
 Instruction handling adds diagnostics for the native versus extension-managed range, the selected candidate per directory, content hashes and the compact/reload generation, re-additions caused by lost visibility, and rejected atomic additions with budget usage.
 Rule handling adds diagnostics for the workspace root and scope, the scope reference and content hash, every selected source, skipped conditional files, unreadable rule directories or outside-workspace sources, and budget failures.
 Warnings and errors raised while handling a tool result are also shown to the user when `ui.showWarnings` is enabled.
-A read-only `/stacked-context status` command that renders these diagnostics is not released yet.
+`/stacked-context status` and `/stacked-context explain <path>` render the same structured diagnostics read-only, including recorded warning and error snapshots from the current branch.
 
 ## Support matrix
 
@@ -230,10 +290,51 @@ A read-only `/stacked-context status` command that renders these diagnostics is 
 | Configured skill discovery (`resources_discover` / `skillPaths`) | Released in the `1.0.0` milestone |
 | Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
-| Additive rule packs (`.agents/rules`, `.claude/rules`) | Implemented in `master`, next release |
-| `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain` | Not yet released |
-| Settings dialog and provenance display | Not yet released |
+| Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
+| `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Implemented in `master`, next release |
+| Settings dialog and provenance display | Implemented in `master`, next release |
+| Diagnostics persistence and cross-resource hardening | Implemented in `master`, next release |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
+
+## Compatibility
+
+| Component | Verified baseline | Notes |
+| --- | --- | --- |
+| Pi extension API | `@earendil-works/pi-coding-agent` `^1.8.0` development baseline | Published peer range stays `*` because Pi supplies the host package |
+| `pi-extension-settings-tui` | `0.9.1` | Owns the settings dialog and hardened persistence |
+| `pi-context-prune` | `3.2.0` with `pruneOn: "agent-message"` | Compatibility fixtures execute the installed package's prune filter and branch capture |
+| `pi-subdir-context` | `1.1.7` | Native cwd boundary verified from the published package source |
+
+`pi-context-prune` is a development-only fixture; it is not a runtime dependency.
+`pi-subdir-context@1.1.7` declares a Pi peer range below this extension's `1.8.0` baseline, so its boundary is verified from source instead of installing it next to the required Pi version.
+No extension depends on another extension being installed.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Project settings have no effect | Pi reports the project as untrusted; trust the project or move the setting to the global file |
+| A feature stays disabled | `global && project` merging; a project cannot re-enable a globally disabled feature |
+| A budget change does nothing | Effective budgets select the smallest configured value; run native `/reload` after editing |
+| Settings edits do not change resources | Run Pi's native `/reload`; the editor's Reload action only reloads its form |
+| Settings file rejected | The library refuses symlinked paths, files above 64 KiB, and conflicting concurrent edits |
+| `explain` reports no candidates | The target is outside the session cwd, or no instruction file exists in the extension-managed range |
+| A rule body is summarized away | Call `stacked_context_rules` again with the unchanged Scope-Ref |
+| Skill roots are missing | Check `/stacked-context status` for missing variables, unreadable directories, or outside-workspace candidates |
+
+## Known unexecuted checks
+
+- Symlink tests report a platform skip when the operating system cannot create symlinks for the test user; they are never counted as passes.
+- Windows drive and UNC validation uses pure path checks on every platform; the CI matrix runs the full suite on Ubuntu and Windows with Node 22 and 24.
+- `pi-subdir-context@1.1.7` is inspected from its published source rather than executed because of its older Pi peer range.
+
+## Security boundaries
+
+- Project settings are never read for an untrusted project.
+- Project patterns, root markers, and ignore patterns reject absolute, drive, UNC, parent-escape, wildcard-only, and negated forms.
+- Discovery uses `path.relative()` containment, never string prefixes, and never follows directory symlinks into a recursive cycle.
+- Skill files, instruction files, and rule files are never executed; frontmatter is not evaluated.
+- Rule files that resolve outside the workspace are skipped, and project settings cannot raise global budgets or override user-level UI settings.
 
 ## Development
 

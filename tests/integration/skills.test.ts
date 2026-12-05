@@ -79,6 +79,9 @@ function registerResourcesDiscover(): ResourcesDiscoverHandler {
     registerTool() {
       return undefined;
     },
+    registerCommand() {
+      return undefined;
+    },
   } as unknown as ExtensionAPI;
   extension(api);
   const handler = handlers.get("resources_discover");

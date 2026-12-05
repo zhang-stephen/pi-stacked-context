@@ -1,7 +1,7 @@
 ---
 title: Resource Pipelines - Release Plan
 status: in-progress
-progress: 3/4
+progress: 4/4
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
 
@@ -133,7 +133,7 @@ Execute these flat plan files in order. Do not start the next milestone until th
 | 1 | [Configured Skill Discovery](2026-12-05-configured-skill-discovery.md) | 1/1 |
 | 2 | [Directory Instructions](2026-12-05-directory-instructions.md) | 1/1 |
 | 3 | [Additive Rule Packs](2026-12-05-additive-rule-packs.md) | 1/1 |
-| 4 | [Operations and Diagnostics](2026-12-05-operations-and-diagnostics.md) | 0/1 |
+| 4 | [Operations and Diagnostics](2026-12-05-operations-and-diagnostics.md) | 1/1 |
 
 ---
 

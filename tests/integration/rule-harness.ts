@@ -48,6 +48,7 @@ export interface RuleFakeApi {
   appendEntry(customType: string, data?: unknown): void;
   sendMessage(message: SentMessage): void;
   registerTool(tool: RuleToolDefinition): void;
+  registerCommand(): void;
 }
 
 export interface RuleFakeContext {
@@ -148,6 +149,9 @@ export function createRuleFakeApi(): RuleFakeApi {
     },
     registerTool(tool: RuleToolDefinition) {
       tools.set(tool.name, tool);
+    },
+    registerCommand() {
+      return undefined;
     },
   };
 }

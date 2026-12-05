@@ -1,5 +1,12 @@
 import path from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionCommandContext,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { buildExplainReport } from "./commands/explain.js";
+import { runSettingsCommand } from "./commands/settings.js";
+import { buildStatusReport, type OperationsState } from "./commands/status.js";
 import { loadConfiguration } from "./config/settings.js";
 import { isInside, pathKey } from "./discovery/paths.js";
 import { findWorkspaceRoot } from "./discovery/roots.js";
@@ -45,6 +52,16 @@ import {
 import { createRulesTool } from "./rules/tool.js";
 import { discoverSkillRoots } from "./skills/discover.js";
 import {
+  createDiagnosticsState,
+  diagnosticsStateData,
+  type DiagnosticResource,
+  type DiagnosticsState,
+  type DiagnosticsStateData,
+  recordDiagnosticSnapshot,
+  resetDiagnosticsState,
+  restoreDiagnosticsState,
+} from "./shared/diagnostics.js";
+import {
   appendPersistedState,
   createPersistedStateEntry,
   readPersistedState,
@@ -55,6 +72,9 @@ const INSTRUCTION_STATE_KIND = "instructions";
 
 /** Rule lifecycle state is persisted separately from instruction state. */
 const RULE_STATE_KIND = "rules";
+
+/** Diagnostics history is its own branch-local kind, never resource state. */
+const DIAGNOSTICS_STATE_KIND = "diagnostics";
 
 /**
  * Pi entry point. Startup and native `/reload` both emit `resources_discover`,
@@ -68,19 +88,34 @@ const RULE_STATE_KIND = "rules";
 export default function piStackedContext(pi: ExtensionAPI): void {
   const instructionState = createInstructionState();
   const ruleState = createRuleState();
+  const diagnosticsState = createDiagnosticsState();
 
   pi.on("resources_discover", async (event, ctx) => {
     const configuration = await loadConfiguration(ctx, event.cwd);
     const discovery = await discoverSkillRoots({ cwd: event.cwd, config: configuration.config });
+    recordResourceDiagnostics(pi, diagnosticsState, "configuration", configuration.diagnostics);
+    recordResourceDiagnostics(pi, diagnosticsState, "skills", discovery.diagnostics);
     return { skillPaths: [...discovery.skillPaths] };
   });
 
   pi.registerTool(createRulesTool(ruleState));
 
+  pi.registerCommand("stacked-context", {
+    description: "Open stacked context settings or show read-only diagnostics",
+    handler: async (args, ctx) => {
+      await handleStackedContextCommand(ctx, args, {
+        instructionState,
+        ruleState,
+        diagnosticsState,
+      });
+    },
+  });
+
   pi.on("session_start", async (event, ctx) => {
     if (event.reason === "resume" || event.reason === "fork") {
       restoreBranchInstructionState(ctx, instructionState);
       restoreBranchRuleState(ctx, ruleState);
+      restoreBranchDiagnosticsState(ctx, diagnosticsState);
       reconcileRulePointers(pi, ctx, ruleState);
       return;
     }
@@ -91,18 +126,29 @@ export default function piStackedContext(pi: ExtensionAPI): void {
       // snapshots of the context that was replaced.
       persistInstructionState(pi, instructionState, [], true);
     }
-    await rebuildRuleState(pi, ctx, ruleState, event.reason === "reload");
+    const hadDiagnostics = prepareDiagnosticsReset(diagnosticsState, ctx);
+    if (event.reason === "reload" && hadDiagnostics) {
+      // The reload runtime starts empty, so a reset must supersede earlier
+      // history; a session with none writes nothing.
+      persistDiagnosticsState(pi, diagnosticsState, true);
+    }
+    await rebuildRuleState(pi, ctx, ruleState, event.reason === "reload", diagnosticsState);
   });
 
   pi.on("session_compact", async (_event, ctx) => {
     resetInstructionState(instructionState);
     persistInstructionState(pi, instructionState, [], true);
-    await refreshRuleStateAfterCompaction(pi, ctx, ruleState);
+    const hadDiagnostics = prepareDiagnosticsReset(diagnosticsState, ctx);
+    if (hadDiagnostics) {
+      persistDiagnosticsState(pi, diagnosticsState, true);
+    }
+    await refreshRuleStateAfterCompaction(pi, ctx, ruleState, diagnosticsState);
   });
 
   pi.on("session_tree", (_event, ctx) => {
     restoreBranchInstructionState(ctx, instructionState);
     restoreBranchRuleState(ctx, ruleState);
+    restoreBranchDiagnosticsState(ctx, diagnosticsState);
     reconcileRulePointers(pi, ctx, ruleState);
   });
 
@@ -129,7 +175,15 @@ export default function piStackedContext(pi: ExtensionAPI): void {
     const { config } = configuration;
 
     if (ruleTarget !== null) {
-      await activateRulesForToolResult(pi, ctx, config, cwd, ruleTarget, ruleState);
+      await activateRulesForToolResult(
+        pi,
+        ctx,
+        config,
+        cwd,
+        ruleTarget,
+        ruleState,
+        diagnosticsState,
+      );
     }
 
     if (event.toolName !== "read") {
@@ -164,6 +218,7 @@ export default function piStackedContext(pi: ExtensionAPI): void {
       config,
       state: instructionState,
     });
+    recordResourceDiagnostics(pi, diagnosticsState, "instructions", plan.diagnostics);
     reportInstructionDiagnostics(ctx, config, event.toolCallId, plan.diagnostics);
     if (!plan.accepted || plan.snapshots.length === 0) {
       return undefined;
@@ -217,6 +272,7 @@ async function rebuildRuleState(
   ctx: ExtensionContext,
   state: RuleState,
   reload: boolean,
+  diagnosticsState: DiagnosticsState,
 ): Promise<void> {
   const cwd = await resolveRulePath(ctx.cwd);
   const { config } = await loadConfiguration(ctx, cwd);
@@ -254,7 +310,7 @@ async function rebuildRuleState(
               config,
               previous: previousBundle,
             });
-      reportRuleDiagnostics(ctx, config, activation.diagnostics);
+      reportRuleDiagnostics(pi, ctx, config, diagnosticsState, activation.diagnostics);
     }
   }
 
@@ -274,6 +330,7 @@ async function refreshRuleStateAfterCompaction(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   state: RuleState,
+  diagnosticsState: DiagnosticsState,
 ): Promise<void> {
   const previous = [...state.activeByScope.values()];
   const cwd = await resolveRulePath(ctx.cwd);
@@ -290,7 +347,7 @@ async function refreshRuleStateAfterCompaction(
         config,
         previous: bundle,
       });
-      reportRuleDiagnostics(ctx, config, activation.diagnostics);
+      reportRuleDiagnostics(pi, ctx, config, diagnosticsState, activation.diagnostics);
     }
   }
 
@@ -307,6 +364,7 @@ async function activateRulesForToolResult(
   cwd: string,
   target: RuleTarget,
   state: RuleState,
+  diagnosticsState: DiagnosticsState,
 ): Promise<void> {
   if (!config.rules.enabled) {
     return;
@@ -329,7 +387,7 @@ async function activateRulesForToolResult(
     state,
     config,
   });
-  reportRuleDiagnostics(ctx, config, activation.diagnostics);
+  reportRuleDiagnostics(pi, ctx, config, diagnosticsState, activation.diagnostics);
   if (activation.status !== "active" || activation.bundle === null) {
     return;
   }
@@ -392,7 +450,8 @@ function reportInstructionDiagnostics(
     if (diagnostic.level === "info") {
       continue;
     }
-    ctx.ui.notify(
+    safeNotify(
+      ctx,
       `Directory instructions (${diagnostic.code}, read ${toolCallId}): ${diagnostic.message}`,
       diagnostic.level === "error" ? "error" : "warning",
     );
@@ -400,10 +459,13 @@ function reportInstructionDiagnostics(
 }
 
 function reportRuleDiagnostics(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   config: EffectiveConfig,
+  diagnosticsState: DiagnosticsState,
   diagnostics: readonly Diagnostic[],
 ): void {
+  recordResourceDiagnostics(pi, diagnosticsState, "rules", diagnostics);
   if (!config.ui.showWarnings || !ctx.hasUI) {
     return;
   }
@@ -411,9 +473,125 @@ function reportRuleDiagnostics(
     if (diagnostic.level === "info") {
       continue;
     }
-    ctx.ui.notify(
+    safeNotify(
+      ctx,
       `Additive rule packs (${diagnostic.code}): ${diagnostic.message}`,
       diagnostic.level === "error" ? "error" : "warning",
     );
+  }
+}
+
+/** A broken notification surface must never break injection or tool results. */
+function safeNotify(
+  ctx: ExtensionContext,
+  message: string,
+  type: "info" | "warning" | "error",
+): void {
+  try {
+    ctx.ui.notify(message, type);
+  } catch {
+    return;
+  }
+}
+
+/**
+ * Starts a diagnostics generation above every persisted one, then clears live
+ * history. This keeps a reload or compact reset newer than a branch that already
+ * advanced through earlier compactions.
+ */
+function prepareDiagnosticsReset(state: DiagnosticsState, ctx: ExtensionContext): boolean {
+  const persisted = readPersistedState<DiagnosticsStateData>(
+    ctx.sessionManager.getBranch(),
+    DIAGNOSTICS_STATE_KIND,
+  );
+  const hadDiagnostics = state.snapshots.length > 0 || persisted.length > 0;
+  for (const entry of persisted) {
+    state.generation = Math.max(state.generation, entry.generation);
+  }
+  resetDiagnosticsState(state);
+  return hadDiagnostics;
+}
+
+function persistDiagnosticsState(pi: ExtensionAPI, state: DiagnosticsState, reset: boolean): void {
+  appendPersistedState(
+    pi,
+    createPersistedStateEntry(
+      DIAGNOSTICS_STATE_KIND,
+      state.generation,
+      diagnosticsStateData(state),
+      reset,
+    ),
+  );
+}
+
+function restoreBranchDiagnosticsState(ctx: ExtensionContext, state: DiagnosticsState): void {
+  restoreDiagnosticsState(
+    state,
+    readPersistedState<DiagnosticsStateData>(
+      ctx.sessionManager.getBranch(),
+      DIAGNOSTICS_STATE_KIND,
+    ),
+  );
+}
+
+/**
+ * Records a diagnostics pass without letting a rejected session entry or a
+ * broken diagnostics renderer break instruction injection or rule tool results.
+ */
+function recordResourceDiagnostics(
+  pi: ExtensionAPI,
+  state: DiagnosticsState,
+  resource: DiagnosticResource,
+  diagnostics: readonly Diagnostic[],
+): void {
+  try {
+    if (recordDiagnosticSnapshot(state, resource, state.generation, diagnostics)) {
+      persistDiagnosticsState(pi, state, false);
+    }
+  } catch {
+    return;
+  }
+}
+
+async function handleStackedContextCommand(
+  ctx: ExtensionCommandContext,
+  args: string,
+  state: OperationsState,
+): Promise<void> {
+  const parsed = /^(\S+)(?:\s+([\s\S]*))?$/.exec(args.trim());
+  const subcommand = parsed?.[1] ?? "";
+  const rest = (parsed?.[2] ?? "").trim();
+  try {
+    switch (subcommand) {
+      case "settings":
+        for (const message of await runSettingsCommand(ctx)) {
+          ctx.ui.notify(message.text, message.type);
+        }
+        return;
+      case "status":
+        ctx.ui.notify(await buildStatusReport(ctx, state), "info");
+        return;
+      case "explain":
+        if (rest.length === 0) {
+          ctx.ui.notify("Usage: /stacked-context explain <path>", "warning");
+          return;
+        }
+        ctx.ui.notify(await buildExplainReport(ctx, state, rest), "info");
+        return;
+      case "reload":
+        ctx.ui.notify(
+          "There is no extension reload command. Use Pi's native /reload command to reconstruct configuration and resources.",
+          "warning",
+        );
+        return;
+      default:
+        ctx.ui.notify(
+          "Usage: /stacked-context settings | /stacked-context status | /stacked-context explain <path>",
+          "warning",
+        );
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    ctx.ui.notify(`Stacked context command failed: ${message}`, "error");
   }
 }
