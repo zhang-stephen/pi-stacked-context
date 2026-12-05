@@ -1,4 +1,4 @@
-import type { EffectiveConfig, SkillAdapter } from "../shared/types.js";
+import type { AgentSkillsConfig, EffectiveConfig } from "../shared/types.js";
 
 export const CONFIG_VERSION = 1;
 
@@ -16,7 +16,7 @@ export const DEFAULT_ROOT_PATTERNS = [".git", ".repo"];
 export const AGENT_SKILLS_GLOBAL_DIRECTORY = "$HOME/.agents";
 export const AGENT_SKILLS_LOCAL_PATTERN = "**/.agents";
 
-export const DEFAULT_AGENT_SKILLS = { global: true, local: true };
+export const DEFAULT_AGENT_SKILLS: AgentSkillsConfig = { global: true, local: true };
 
 /**
  * Built-in scan ignores. Additional ignore settings are appended and cannot
@@ -34,18 +34,6 @@ export const BUILT_IN_IGNORE_PATHS = [
   ".turbo",
 ];
 
-/**
- * Raw adapter defaults. `global` values keep their documented `$HOME` and
- * `${VAR:-default}` forms; they are expanded during discovery, not here.
- */
-export const DEFAULT_ADAPTERS: Record<string, SkillAdapter> = {
-  agents: { global: "$HOME/.agents", local: "**/.agents" },
-  claude: { global: "$HOME/.claude", local: "**/.claude" },
-  opencode: { global: "$HOME/.config/opencode", local: "**/.opencode" },
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: raw default keeps the documented environment form.
-  dsh: { global: "${DSH_HOME:-~/.dsh}", local: "**/.dsh" },
-};
-
 export function createDefaultConfig(): EffectiveConfig {
   return {
     version: CONFIG_VERSION,
@@ -56,7 +44,7 @@ export function createDefaultConfig(): EffectiveConfig {
     skills: {
       enabled: true,
       agentSkills: { ...DEFAULT_AGENT_SKILLS },
-      adapters: cloneAdapters(DEFAULT_ADAPTERS),
+      adapters: {},
     },
     instructions: {
       enabled: true,
@@ -69,18 +57,9 @@ export function createDefaultConfig(): EffectiveConfig {
       maxBundleBytes: 65536,
     },
     ui: {
-      showStatus: true,
       showWarnings: true,
     },
   };
-}
-
-function cloneAdapters(adapters: Record<string, SkillAdapter>): Record<string, SkillAdapter> {
-  const cloned: Record<string, SkillAdapter> = {};
-  for (const [name, adapter] of Object.entries(adapters)) {
-    cloned[name] = { global: adapter.global, local: adapter.local };
-  }
-  return cloned;
 }
 
 /** The zero-configuration effective settings, used as the merge base. */

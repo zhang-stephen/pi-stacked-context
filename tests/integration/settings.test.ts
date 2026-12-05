@@ -14,6 +14,8 @@ import { loadConfiguration } from "../../src/config/settings.js";
 import {
   applySettingsLayer,
   createStackedContextSettingsAdapter,
+  createStackedContextSettingsSchema,
+  declaredAdapterNames,
   flattenSettingsLayer,
   openStackedContextSettings,
   stackedContextSettingsPaths,
@@ -80,9 +82,38 @@ afterEach(async () => {
 });
 
 describe("settings editor delegation", () => {
-  it("exposes the standard Agent Skills switches", () => {
-    assert.equal("skills.agentSkills.global" in stackedContextSettingsSchema.fields, true);
-    assert.equal("skills.agentSkills.local" in stackedContextSettingsSchema.fields, true);
+  it("generates Agent Skills switches and fields for declared adapters only", () => {
+    const schema = createStackedContextSettingsSchema(["company"]);
+
+    assert.equal("skills.agentSkills.global" in schema.fields, true);
+    assert.equal("skills.agentSkills.local" in schema.fields, true);
+    assert.equal("skills.adapters.company.global" in schema.fields, true);
+    assert.equal("skills.adapters.company.local" in schema.fields, true);
+    assert.equal("skills.adapters.claude.global" in schema.fields, false);
+    assert.equal("ui.showStatus" in schema.fields, false);
+    assert.equal("skills.adapters.claude.global" in stackedContextSettingsSchema.fields, false);
+  });
+
+  it("reads declared adapter names from the readable settings layers", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: { adapters: { company: { local: "**/.company" } } },
+    });
+    await mkdir(path.dirname(fixture.projectSettings), { recursive: true });
+    await writeFile(
+      fixture.projectSettings,
+      JSON.stringify({ version: 1, skills: { adapters: { team: { local: "**/.team" } } } }),
+    );
+
+    const untrusted = await declaredAdapterNames({
+      cwd: fixture.cwd,
+      trustedProject: false,
+    });
+    assert.deepEqual(untrusted, ["company"]);
+
+    const trusted = await declaredAdapterNames({ cwd: fixture.cwd, trustedProject: true });
+    assert.deepEqual(trusted, ["company", "team"]);
   });
 
   it("resolves the documented global and project settings paths", async () => {
@@ -120,13 +151,15 @@ describe("settings editor delegation", () => {
     >;
     assert.equal((raw.skills as Record<string, unknown>).enabled, false);
     assert.deepEqual((raw.skills as Record<string, unknown>).adapters, {
+      claude: { global: "$HOME/.claude", local: "**/.claude" },
       company: { global: "$HOME/.company", local: "**/.company" },
     });
     const reloaded = await store.load({ trustedProject: false });
+    assert.equal(reloaded.effective["skills.enabled"], false);
     assert.equal(
-      reloaded.effective["skills.adapters.claude.global"],
-      "$HOME/.claude",
-      "defaults still supply a built-in adapter that the file does not repeat",
+      "skills.adapters.claude.global" in stackedContextSettingsSchema.fields,
+      false,
+      "no adapter field is supplied when the file does not declare it",
     );
     assert.deepEqual(raw.mystery, { keep: true });
     assert.equal(raw.version, 1);
@@ -135,13 +168,14 @@ describe("settings editor delegation", () => {
   it("keeps UI settings global-only and refuses untrusted project writes", async () => {
     const fixture = await createFixture();
     assert.equal(
-      stackedContextSettingsSchema.isFieldAllowedInScope("ui.showStatus", "project"),
+      stackedContextSettingsSchema.isFieldAllowedInScope("ui.showWarnings", "project"),
       false,
     );
     assert.equal(
-      stackedContextSettingsSchema.isFieldAllowedInScope("ui.showStatus", "global"),
+      stackedContextSettingsSchema.isFieldAllowedInScope("ui.showWarnings", "global"),
       true,
     );
+    assert.equal("ui.showStatus" in stackedContextSettingsSchema.fields, false);
 
     const store = createStore(fixture);
     const loaded = await store.load({ trustedProject: false });

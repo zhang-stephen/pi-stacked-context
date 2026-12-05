@@ -108,11 +108,7 @@ async function discoverSkillPaths(
 }
 
 function expectedSkillPaths(fixture: IntegrationFixture): string[] {
-  return [
-    path.join(fixture.canonicalRepo, ".claude", "skills"),
-    path.join(fixture.canonicalRepo, "A", ".agents", "skills"),
-    path.join(fixture.canonicalRepo, "A", "B", "C", ".claude", "skills"),
-  ];
+  return [path.join(fixture.canonicalRepo, "A", ".agents", "skills")];
 }
 
 afterEach(async () => {
@@ -123,7 +119,7 @@ afterEach(async () => {
 });
 
 describe("resources_discover handoff", () => {
-  it("returns physical skill roots as native paths", async () => {
+  it("returns the standard local Agent Skills roots as native paths", async () => {
     const fixture = await createFixture();
     useFixtureEnvironment(fixture);
 
@@ -142,7 +138,7 @@ describe("resources_discover handoff", () => {
     useFixtureEnvironment(fixture);
 
     const first = await discoverSkillPaths(fixture, true);
-    const added = await createDirectory(path.join(fixture.repo, "New", ".claude", "skills"));
+    const added = await createDirectory(path.join(fixture.repo, "New", ".agents", "skills"));
     const second = await discoverSkillPaths(fixture, true);
 
     assert.notEqual(first, second);
@@ -153,21 +149,54 @@ describe("resources_discover handoff", () => {
     const third = await discoverSkillPaths(fixture, true);
 
     assert.equal(third.includes(path.join(fixture.canonicalRepo, "A", ".agents", "skills")), false);
-    assert.ok(third.includes(path.join(fixture.canonicalRepo, ".claude", "skills")));
+    assert.ok(third.includes(await realpath(added)));
   });
 
   it("ignores project settings while the project is untrusted", async () => {
     const fixture = await createFixture();
     useFixtureEnvironment(fixture);
     await writeSettings(fixture.projectSettingsPath, {
-      skills: { adapters: { claude: { global: null, local: null } } },
+      skills: { agentSkills: { local: false } },
     });
 
     const untrusted = await discoverSkillPaths(fixture, false);
     const trusted = await discoverSkillPaths(fixture, true);
 
     assert.deepEqual(untrusted, expectedSkillPaths(fixture));
-    assert.deepEqual(trusted, [path.join(fixture.canonicalRepo, "A", ".agents", "skills")]);
+    assert.deepEqual(trusted, []);
+  });
+
+  it("never lets a project re-enable a globally disabled standard channel", async () => {
+    const fixture = await createFixture();
+    useFixtureEnvironment(fixture);
+    const userSkills = await createDirectory(path.join(fixture.home, ".agents", "skills"));
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: { agentSkills: { global: false } },
+    });
+    await writeSettings(fixture.projectSettingsPath, {
+      skills: { agentSkills: { global: true } },
+    });
+
+    const skillPaths = await discoverSkillPaths(fixture, true);
+
+    assert.equal(skillPaths.includes(await realpath(userSkills)), false);
+    assert.deepEqual(skillPaths, expectedSkillPaths(fixture));
+  });
+
+  it("discovers declared harness adapters without implicit defaults", async () => {
+    const fixture = await createFixture();
+    useFixtureEnvironment(fixture);
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: { adapters: { claude: { local: "**/.claude" } } },
+    });
+
+    const skillPaths = await discoverSkillPaths(fixture, true);
+
+    assert.deepEqual(skillPaths, [
+      path.join(fixture.canonicalRepo, ".claude", "skills"),
+      path.join(fixture.canonicalRepo, "A", ".agents", "skills"),
+      path.join(fixture.canonicalRepo, "A", "B", "C", ".claude", "skills"),
+    ]);
   });
 
   it("applies global settings from the layered settings file", async () => {
@@ -176,10 +205,15 @@ describe("resources_discover handoff", () => {
     await createDirectory(path.join(fixture.repo, "vendor", "generated", ".claude", "skills"));
     await writeSettings(fixture.globalSettingsPath, {
       discovery: { additionalIgnorePaths: ["vendor/generated"] },
+      skills: { adapters: { claude: { local: "**/.claude" } } },
     });
 
     const skillPaths = await discoverSkillPaths(fixture, true);
 
-    assert.deepEqual(skillPaths, expectedSkillPaths(fixture));
+    assert.deepEqual(skillPaths, [
+      path.join(fixture.canonicalRepo, ".claude", "skills"),
+      path.join(fixture.canonicalRepo, "A", ".agents", "skills"),
+      path.join(fixture.canonicalRepo, "A", "B", "C", ".claude", "skills"),
+    ]);
   });
 });

@@ -54,7 +54,7 @@ async function createFixture(): Promise<Fixture> {
   await writeFile(path.join(cwd, "C", "AGENTS.md"), "# C instructions\nread carefully\n");
   await mkdir(path.join(cwd, "C", ".agents", "rules"), { recursive: true });
   await writeFile(path.join(cwd, "C", ".agents", "rules", "rule.md"), "# C rule\nprefer tests\n");
-  await mkdir(path.join(cwd, "C", ".claude", "skills", "demo"), { recursive: true });
+  await mkdir(path.join(cwd, "C", ".agents", "skills", "demo"), { recursive: true });
   const agentDir = path.join(root, "agent");
   const home = path.join(root, "home");
   await mkdir(agentDir, { recursive: true });
@@ -186,6 +186,10 @@ describe("status and explain commands", () => {
     const status = await runCommand(api, ctx, "status");
 
     assert.match(status, /skills\.enabled: false \[Disabled by global policy\]/);
+    assert.match(status, /skills\.agentSkills\.global: true \[Default\]/);
+    assert.match(status, /skills\.agentSkills\.local: true \[Default\]/);
+    assert.doesNotMatch(status, /showStatus/);
+    assert.match(status, /showWarnings/);
     assert.match(status, /instructions\.maxFileBytes: 32768 \[Default; Clamped by budget policy\]/);
     assert.match(status, /instructions\.maxVisibleBytes: 16384 \[Global\]/);
     assert.match(status, /rules\.maxBundleBytes: 4096 \[Project\]/);

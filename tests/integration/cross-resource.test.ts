@@ -74,7 +74,7 @@ async function createFixture(): Promise<Fixture> {
   await writeFile(path.join(cwd, "C", "AGENTS.md"), "# C instructions\nread carefully\n");
   await mkdir(path.join(cwd, "C", ".agents", "rules"), { recursive: true });
   await writeFile(path.join(cwd, "C", ".agents", "rules", "rule.md"), "# C rule\nprefer tests\n");
-  await mkdir(path.join(cwd, "C", ".claude", "skills", "demo"), { recursive: true });
+  await mkdir(path.join(cwd, "C", ".agents", "skills", "demo"), { recursive: true });
   const agentDir = path.join(root, "agent");
   const home = path.join(root, "home");
   await mkdir(agentDir, { recursive: true });
@@ -231,7 +231,7 @@ describe("cross-resource lifecycle", () => {
 
     const skillPaths = await start(api, ctx);
     assert.equal(skillPaths.length, 1);
-    assert.match(skillPaths[0] ?? "", /\.claude[\\/]skills$/);
+    assert.match(skillPaths[0] ?? "", /\.agents[\\/]skills$/);
 
     const first = await readFile(api, ctx, fixture.target, "call-1");
     assert.ok(first);
@@ -263,6 +263,39 @@ describe("cross-resource lifecycle", () => {
     await readFile(api, ctx, sibling, "call-3");
     const siblingPointer = api.sentMessages.at(-1) as { content?: string } | undefined;
     assert.match(siblingPointer?.content ?? "", /Scope: A[\\/]B[\\/]X[\\/]Y/);
+  });
+
+  it("keeps instruction and rule pipelines unchanged by adapter declarations", async () => {
+    const fixture = await createFixture();
+    await writeSettings(
+      fixture,
+      {
+        version: 1,
+        skills: {
+          adapters: {
+            claude: { local: "**/.claude" },
+            custom: { global: null, local: "**/.custom" },
+          },
+        },
+      },
+      null,
+    );
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd);
+
+    const skillPaths = await start(api, ctx);
+    assert.equal(skillPaths.length, 1);
+    assert.match(skillPaths[0] ?? "", /\.agents[\\/]skills$/);
+
+    const result = await readFile(api, ctx, fixture.target, "call-1");
+    assert.match(result?.content[1]?.text ?? "", /# C instructions/);
+    const pointer = api.sentMessages.at(-1) as { content?: string } | undefined;
+    const scopeRef = /Scope-Ref: (scope_[0-9a-f]+)/.exec(pointer?.content ?? "")?.[1];
+    assert.ok(scopeRef);
+    const body = await callRules(api, ctx, { scopeRef });
+    assert.equal(body.status, "current");
+    assert.match(body.text, /# C rule/);
   });
 
   it("keeps the other resources operational when a rule budget fails", async () => {

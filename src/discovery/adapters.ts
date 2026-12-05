@@ -70,14 +70,14 @@ export function createGlobRuntime(readdir: ReadDirectory = nodeReaddir): GlobRun
   };
 }
 
-export interface ProjectAdapterMatchInput {
+export interface LocalAdapterMatchInput {
   readonly pattern: string;
   readonly workspaceRoot: string;
   readonly ignorePatterns: readonly string[];
   readonly readdir?: ReadDirectory | undefined;
 }
 
-export interface ProjectAdapterMatch {
+export interface LocalAdapterMatch {
   readonly candidates: readonly string[];
   readonly unsafePattern: string | null;
   readonly failure: GlobFailure | null;
@@ -132,15 +132,15 @@ export function describeIgnorePolicy(additionalIgnorePaths: readonly string[]): 
 }
 
 /**
- * Matches one project adapter pattern below the workspace root. Patterns are
+ * Matches one local adapter pattern below the workspace root. Patterns are
  * anchored at the root regardless of cwd depth, directory symlinks are never
  * traversed, and results stay native platform paths. Directories the crawl
  * cannot read are reported with their native error code instead of being
  * dropped silently.
  */
-export async function matchProjectAdapterCandidates(
-  input: ProjectAdapterMatchInput,
-): Promise<ProjectAdapterMatch> {
+export async function matchLocalAdapterCandidates(
+  input: LocalAdapterMatchInput,
+): Promise<LocalAdapterMatch> {
   const unsafePattern = workspaceRelativePatternProblem(input.pattern);
   if (unsafePattern !== null) {
     return { candidates: [], unsafePattern, failure: null, unreadableDirectories: [] };

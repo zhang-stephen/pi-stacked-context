@@ -141,10 +141,15 @@ function describeAdapters(
   config: EffectiveConfig,
   trusted: boolean,
 ): string[] {
-  const lines: string[] = ["Skill adapters:"];
+  const lines: string[] = ["Declared skill adapters:"];
+  const names = Object.keys(config.skills.adapters).sort();
+  if (names.length === 0) {
+    lines.push("  none");
+    return lines;
+  }
   const rawGlobal = readAdapterValues(detail.layers.global);
   const rawLocal = trusted ? readAdapterValues(detail.layers.project) : null;
-  for (const name of Object.keys(config.skills.adapters).sort()) {
+  for (const name of names) {
     const effective = config.skills.adapters[name];
     if (effective === undefined) {
       continue;
@@ -264,9 +269,7 @@ function appendUiSection(
   provenance: Record<string, string>,
 ): void {
   lines.push(
-    `UI: showStatus ${formatValue(config.ui.showStatus)} [${provenanceLabel(
-      provenance["ui.showStatus"] ?? "default",
-    )}]; showWarnings ${formatValue(config.ui.showWarnings)} [${provenanceLabel(
+    `UI: showWarnings ${formatValue(config.ui.showWarnings)} [${provenanceLabel(
       provenance["ui.showWarnings"] ?? "default",
     )}]`,
   );

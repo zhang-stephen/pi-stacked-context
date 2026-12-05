@@ -12,21 +12,21 @@ export interface Diagnostic {
   field?: string;
 }
 
-/** One adapter entry. Both channels are independent and may be disabled. */
+/** One adapter entry. Channels are independent and may be disabled. */
 export interface SkillAdapter {
   global: string | null;
   local: string | null;
-}
-
-export interface DiscoveryConfig {
-  rootPatterns: string[];
-  additionalIgnorePaths: string[];
 }
 
 /** The two standard Agent Skills directory switches. */
 export interface AgentSkillsConfig {
   global: boolean;
   local: boolean;
+}
+
+export interface DiscoveryConfig {
+  rootPatterns: string[];
+  additionalIgnorePaths: string[];
 }
 
 export interface SkillsConfig {
@@ -48,7 +48,6 @@ export interface RulesConfig {
 }
 
 export interface UiConfig {
-  showStatus: boolean;
   showWarnings: boolean;
 }
 

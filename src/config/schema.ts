@@ -14,21 +14,27 @@ import { BUDGET_MAX_BYTES, BUDGET_MIN_BYTES, CONFIG_VERSION } from "./defaults.j
 const KNOWN_SECTIONS = ["discovery", "skills", "instructions", "rules", "ui"];
 const KNOWN_TOP_LEVEL_KEYS = ["version", ...KNOWN_SECTIONS];
 const UNSAFE_ADAPTER_NAMES = new Set(["__proto__", "prototype", "constructor"]);
+const RESERVED_ADAPTER_NAMES = new Set(["agents", "agentSkills"]);
 const CHANNELS = ["global", "local"] as const;
+
+/** True when an adapter name can be declared and edited in the settings dialog. */
+export function isDeclarableAdapterName(name: string): boolean {
+  return !UNSAFE_ADAPTER_NAMES.has(name) && !RESERVED_ADAPTER_NAMES.has(name);
+}
 
 export interface AdapterLayer {
   global?: string | null;
   local?: string | null;
 }
 
-export interface DiscoveryLayer {
-  rootPatterns?: string[];
-  additionalIgnorePaths?: string[];
-}
-
 export interface AgentSkillsLayer {
   global?: boolean;
   local?: boolean;
+}
+
+export interface DiscoveryLayer {
+  rootPatterns?: string[];
+  additionalIgnorePaths?: string[];
 }
 
 export interface SkillsLayer {
@@ -50,7 +56,6 @@ export interface RulesLayer {
 }
 
 export interface UiLayer {
-  showStatus?: boolean;
   showWarnings?: boolean;
 }
 
@@ -264,15 +269,6 @@ export function mergeConfigurationLayers(
       ),
     },
     ui: {
-      showStatus: resolveGlobalOnlyBoolean(
-        "ui.showStatus",
-        base.ui.showStatus,
-        globalLayer.ui?.showStatus,
-        project.ui?.showStatus,
-        provenance,
-        diagnostics,
-        sources,
-      ),
       showWarnings: resolveGlobalOnlyBoolean(
         "ui.showWarnings",
         base.ui.showWarnings,
@@ -458,7 +454,7 @@ function parseAgentSkillsSection(
       );
     }
   }
-  for (const channel of ["global", "local"] as const) {
+  for (const channel of CHANNELS) {
     const enabled = readBoolean(
       raw,
       channel,
@@ -502,12 +498,29 @@ function parseAdaptersSection(
       );
       continue;
     }
+    if (RESERVED_ADAPTER_NAMES.has(name)) {
+      diagnostics.push(
+        createDiagnostic(
+          "error",
+          "reserved-adapter-name",
+          name === "agents"
+            ? `${scope} adapter name "agents" is reserved; use skills.agentSkills for the standard locations or a differently named adapter for a nonstandard location.`
+            : `${scope} adapter name "agentSkills" is reserved; use the skills.agentSkills switches instead.`,
+          { sourcePath, field: `skills.adapters.${name}` },
+        ),
+      );
+      continue;
+    }
+    if (rawAdapter === null) {
+      adapters[name] = { global: null, local: null };
+      continue;
+    }
     if (!isPlainRecord(rawAdapter)) {
       diagnostics.push(
         createDiagnostic(
           "error",
           "invalid-adapter",
-          `${scope} adapter "${name}" must be an object.`,
+          `${scope} adapter "${name}" must be an object or null.`,
           {
             sourcePath,
             field: `skills.adapters.${name}`,
@@ -517,16 +530,28 @@ function parseAdaptersSection(
       continue;
     }
     for (const key of Object.keys(rawAdapter)) {
-      if (key !== "global" && key !== "local") {
+      if (key === "global" || key === "local") {
+        continue;
+      }
+      if (key === "project") {
         diagnostics.push(
           createDiagnostic(
-            "warning",
-            "unknown-field",
-            `Unknown ${scope} setting "skills.adapters.${name}.${key}".`,
-            { sourcePath, field: `skills.adapters.${name}.${key}` },
+            "error",
+            "unsupported-field",
+            `${scope} setting "skills.adapters.${name}.project" is no longer supported; use "local" for workspace-relative patterns.`,
+            { sourcePath, field: `skills.adapters.${name}.project` },
           ),
         );
+        continue;
       }
+      diagnostics.push(
+        createDiagnostic(
+          "warning",
+          "unknown-field",
+          `Unknown ${scope} setting "skills.adapters.${name}.${key}".`,
+          { sourcePath, field: `skills.adapters.${name}.${key}` },
+        ),
+      );
     }
     const adapter: AdapterLayer = {};
     for (const channel of CHANNELS) {
@@ -723,7 +748,7 @@ function parseUiSection(
   }
   const section: UiLayer = {};
   for (const key of Object.keys(raw)) {
-    if (key !== "showStatus" && key !== "showWarnings") {
+    if (key !== "showWarnings") {
       diagnostics.push(
         createDiagnostic("warning", "unknown-field", `Unknown ${scope} setting "ui.${key}".`, {
           sourcePath,
@@ -731,17 +756,6 @@ function parseUiSection(
         }),
       );
     }
-  }
-  const showStatus = readBoolean(
-    raw,
-    "showStatus",
-    "ui.showStatus",
-    scope,
-    sourcePath,
-    diagnostics,
-  );
-  if (showStatus !== undefined) {
-    section.showStatus = showStatus;
   }
   const showWarnings = readBoolean(
     raw,

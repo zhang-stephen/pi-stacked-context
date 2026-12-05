@@ -63,25 +63,16 @@ afterEach(async () => {
 
 describe("configuration defaults", () => {
   it("ships the documented zero-configuration values", () => {
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the default keeps the documented environment form.
-    const dshGlobal = "${DSH_HOME:-~/.dsh}";
-
     assert.deepEqual(defaults.discovery.rootPatterns, [".git", ".repo"]);
     assert.deepEqual(defaults.discovery.additionalIgnorePaths, []);
-    assert.deepEqual(defaults.skills.adapters, {
-      agents: { global: "$HOME/.agents", local: "**/.agents" },
-      claude: { global: "$HOME/.claude", local: "**/.claude" },
-      opencode: { global: "$HOME/.config/opencode", local: "**/.opencode" },
-      dsh: { global: dshGlobal, local: "**/.dsh" },
-    });
     assert.deepEqual(defaults.skills.agentSkills, { global: true, local: true });
+    assert.deepEqual(defaults.skills.adapters, {});
     assert.equal(defaults.skills.enabled, true);
     assert.equal(defaults.instructions.maxFileBytes, 32768);
     assert.equal(defaults.instructions.maxInjectionBytes, 65536);
     assert.equal(defaults.instructions.maxVisibleBytes, 65536);
     assert.equal(defaults.rules.maxBundleBytes, 65536);
-    assert.equal(defaults.ui.showStatus, true);
-    assert.equal(defaults.ui.showWarnings, true);
+    assert.deepEqual(defaults.ui, { showWarnings: true });
     assert.deepEqual(BUILT_IN_IGNORE_PATHS, [
       ".git",
       "node_modules",
@@ -141,6 +132,10 @@ describe("agent skills switches", () => {
 });
 
 describe("adapter layering", () => {
+  it("declares no harness adapter by default", () => {
+    assert.deepEqual(defaults.skills.adapters, {});
+  });
+
   it("inherits absent adapter fields from the previous layer", () => {
     const globalLayer: ConfigurationLayer = {
       skills: { adapters: { claude: { local: "packages/*/.claude" } } },
@@ -149,7 +144,7 @@ describe("adapter layering", () => {
     const merged = mergeConfigurationLayers(defaults, globalLayer, {}, true);
 
     assert.deepEqual(merged.config.skills.adapters.claude, {
-      global: "$HOME/.claude",
+      global: null,
       local: "packages/*/.claude",
     });
     assert.equal(merged.provenance["skills.adapters.claude.local"], "global");
@@ -157,11 +152,14 @@ describe("adapter layering", () => {
   });
 
   it("disables each adapter field independently with null and whitespace", () => {
+    const globalLayer: ConfigurationLayer = {
+      skills: { adapters: { claude: { global: "$HOME/.claude", local: "**/.claude" } } },
+    };
     const projectLayer: ConfigurationLayer = {
       skills: { adapters: { claude: { global: null, local: "   " } } },
     };
 
-    const merged = mergeConfigurationLayers(defaults, {}, projectLayer, true);
+    const merged = mergeConfigurationLayers(defaults, globalLayer, projectLayer, true);
 
     assert.deepEqual(merged.config.skills.adapters.claude, { global: null, local: null });
     assert.equal(merged.provenance["skills.adapters.claude.global"], "project");
@@ -183,7 +181,7 @@ describe("adapter layering", () => {
     });
   });
 
-  it("adds custom adapters next to the built-in ones", () => {
+  it("adopts only user-declared adapters", () => {
     const globalLayer: ConfigurationLayer = {
       skills: { adapters: { custom: { global: "$HOME/.custom", local: "**/.custom" } } },
     };
@@ -194,7 +192,7 @@ describe("adapter layering", () => {
       global: "$HOME/.custom",
       local: "**/.custom",
     });
-    assert.equal(Object.keys(merged.config.skills.adapters).length, 5);
+    assert.deepEqual(Object.keys(merged.config.skills.adapters), ["custom"]);
   });
 });
 
@@ -311,7 +309,7 @@ describe("budget layering", () => {
     const merged = mergeConfigurationLayers(
       defaults,
       { instructions: { maxInjectionBytes: 2_000_000 } },
-      { ui: { showStatus: false }, instructions: { maxVisibleBytes: 131072 } },
+      { ui: { showWarnings: true }, instructions: { maxVisibleBytes: 131072 } },
       true,
       { global: "/agent/stacked-context/settings.json", project: "/repo/.pi/settings.json" },
     );
@@ -377,17 +375,16 @@ describe("discovery layering", () => {
 });
 
 describe("ui layering", () => {
-  it("keeps ui settings global-only", () => {
+  it("keeps the remaining ui setting global-only", () => {
     const merged = mergeConfigurationLayers(
       defaults,
-      { ui: { showStatus: false } },
-      { ui: { showStatus: true, showWarnings: false } },
+      { ui: { showWarnings: false } },
+      { ui: { showWarnings: true } },
       true,
     );
 
-    assert.equal(merged.config.ui.showStatus, false);
-    assert.equal(merged.config.ui.showWarnings, true);
-    assert.equal(merged.provenance["ui.showStatus"], "global");
+    assert.deepEqual(merged.config.ui, { showWarnings: false });
+    assert.equal(merged.provenance["ui.showWarnings"], "global");
     assert.ok(merged.diagnostics.some((diagnostic) => diagnostic.code === "ui-project-ignored"));
   });
 });
@@ -402,10 +399,8 @@ describe("layer isolation", () => {
     );
 
     assert.equal(defaults.skills.enabled, true);
-    assert.deepEqual(defaults.skills.adapters.claude, {
-      global: "$HOME/.claude",
-      local: "**/.claude",
-    });
+    assert.deepEqual(defaults.skills.agentSkills, { global: true, local: true });
+    assert.deepEqual(defaults.skills.adapters, {});
     assert.deepEqual(defaults.discovery.additionalIgnorePaths, []);
   });
 
@@ -454,13 +449,14 @@ describe("settings loading", () => {
   it("treats invalid field types as unset and keeps the inherited value", async () => {
     const fixture = await createSettingsFixture();
     await writeSettings(fixture.globalSettingsPath, {
-      skills: { enabled: "yes" },
+      skills: { enabled: "yes", agentSkills: { global: "yes" } },
       instructions: { maxFileBytes: "large", maxVisibleBytes: 1.5 },
     });
 
     const configuration = await loadFixture(fixture, true);
 
     assert.equal(configuration.config.skills.enabled, true);
+    assert.deepEqual(configuration.config.skills.agentSkills, { global: true, local: true });
     assert.equal(configuration.config.instructions.maxFileBytes, 32768);
     assert.equal(configuration.config.instructions.maxVisibleBytes, 65536);
     const invalidFields = configuration.diagnostics
@@ -468,6 +464,7 @@ describe("settings loading", () => {
       .map((diagnostic) => diagnostic.field);
     assert.deepEqual(invalidFields, [
       "skills.enabled",
+      "skills.agentSkills.global",
       "instructions.maxFileBytes",
       "instructions.maxVisibleBytes",
     ]);
@@ -505,50 +502,54 @@ describe("settings loading", () => {
     );
   });
 
-  it("rejects unsafe project adapter patterns", async () => {
+  it("rejects unsafe local adapter patterns", async () => {
     const unsafePatterns = ["C:\\outside", "/absolute", "\\\\server\\share\\skills", "../escape"];
     for (const unsafePattern of unsafePatterns) {
       const fixture = await createSettingsFixture();
       await writeSettings(fixture.projectSettingsPath, {
-        skills: { adapters: { claude: { local: unsafePattern } } },
+        skills: { adapters: { custom: { global: "$HOME/.custom", local: unsafePattern } } },
       });
 
       const configuration = await loadFixture(fixture, true);
-      const claudeAdapter = configuration.config.skills.adapters.claude;
-      assert.ok(claudeAdapter, "the built-in claude adapter must keep its defaults");
+      const customAdapter = configuration.config.skills.adapters.custom;
+      assert.ok(customAdapter, "the declared adapter must keep its valid global channel");
 
-      assert.equal(claudeAdapter.local, "**/.claude", `expected ${unsafePattern} to be rejected`);
+      assert.equal(
+        customAdapter.local,
+        null,
+        `expected ${unsafePattern} to be rejected as a local pattern`,
+      );
       assert.ok(
         configuration.diagnostics.some(
           (diagnostic) =>
             diagnostic.code === "unsafe-pattern" &&
-            diagnostic.field === "skills.adapters.claude.local",
+            diagnostic.field === "skills.adapters.custom.local",
         ),
         `expected an unsafe-pattern diagnostic for ${unsafePattern}`,
       );
     }
   });
 
-  it("rejects negated and wildcard-only project patterns", async () => {
+  it("rejects negated and wildcard-only local patterns", async () => {
     const unsafePatterns = ["!", "!vendor", "**", "?*", "[!.]*", "{,.*}*", ".", "./"];
     for (const unsafePattern of unsafePatterns) {
       const fixture = await createSettingsFixture();
       await writeSettings(fixture.projectSettingsPath, {
-        skills: { adapters: { claude: { local: unsafePattern } } },
+        skills: { adapters: { custom: { global: "$HOME/.custom", local: unsafePattern } } },
       });
 
       const configuration = await loadFixture(fixture, true);
 
       assert.equal(
-        configuration.config.skills.adapters.claude?.local,
-        "**/.claude",
+        configuration.config.skills.adapters.custom?.local,
+        null,
         `expected ${unsafePattern} to be rejected`,
       );
       assert.ok(
         configuration.diagnostics.some(
           (diagnostic) =>
             diagnostic.code === "unsafe-pattern" &&
-            diagnostic.field === "skills.adapters.claude.local",
+            diagnostic.field === "skills.adapters.custom.local",
         ),
         `expected an unsafe-pattern diagnostic for ${unsafePattern}`,
       );
@@ -669,11 +670,115 @@ describe("settings loading", () => {
     );
   });
 
+  it("rejects reserved adapter names with explicit errors", async () => {
+    for (const name of ["agents", "agentSkills"]) {
+      const fixture = await createSettingsFixture();
+      await writeSettings(fixture.globalSettingsPath, {
+        skills: { adapters: { [name]: { global: "$HOME/.custom" } } },
+      });
+
+      const configuration = await loadFixture(fixture, true);
+
+      assert.equal(configuration.config.skills.adapters[name], undefined);
+      const reserved = configuration.diagnostics.find(
+        (diagnostic) => diagnostic.code === "reserved-adapter-name",
+      );
+      assert.ok(reserved, `expected a reserved-adapter-name diagnostic for ${name}`);
+      assert.equal(reserved.level, "error");
+      assert.equal(reserved.field, `skills.adapters.${name}`);
+      if (name === "agents") {
+        assert.match(reserved.message, /skills\.agentSkills/);
+      }
+    }
+  });
+
+  it("rejects the legacy project adapter field with a field-specific error", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: { adapters: { claude: { project: "**/.claude" } } },
+    });
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.equal(configuration.config.skills.adapters.claude, undefined);
+    const unsupported = configuration.diagnostics.find(
+      (diagnostic) => diagnostic.code === "unsupported-field",
+    );
+    assert.ok(unsupported, "expected an unsupported-field diagnostic");
+    assert.equal(unsupported.level, "error");
+    assert.equal(unsupported.field, "skills.adapters.claude.project");
+  });
+
+  it("treats a null adapter as disabling both channels", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, '{"skills":{"adapters":{"dsh":null}}}');
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.deepEqual(configuration.config.skills.adapters.dsh, { global: null, local: null });
+  });
+
+  it("treats empty and whitespace adapter channels as disabled", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: {
+        adapters: {
+          claude: { global: "$HOME/.claude", local: "  " },
+          custom: { global: "", local: "**/.custom" },
+        },
+      },
+    });
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.deepEqual(configuration.config.skills.adapters.claude, {
+      global: "$HOME/.claude",
+      local: null,
+    });
+    assert.deepEqual(configuration.config.skills.adapters.custom, {
+      global: null,
+      local: "**/.custom",
+    });
+  });
+
+  it("removes ui.showStatus from accepted and effective configuration", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, {
+      ui: { showStatus: false, showWarnings: false },
+    });
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.equal("showStatus" in configuration.config.ui, false);
+    assert.equal(configuration.config.ui.showWarnings, false);
+    assert.ok(
+      configuration.diagnostics.some(
+        (diagnostic) => diagnostic.code === "unknown-field" && diagnostic.field === "ui.showStatus",
+      ),
+    );
+  });
+
+  it("layers standard Agent Skills switches with feature-switch consent", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: { agentSkills: { global: false } },
+    });
+    await writeSettings(fixture.projectSettingsPath, {
+      skills: { agentSkills: { global: true, local: false } },
+    });
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.deepEqual(configuration.config.skills.agentSkills, { global: false, local: false });
+    assert.equal(configuration.provenance["skills.agentSkills.global"], "disabled-by-global");
+    assert.equal(configuration.provenance["skills.agentSkills.local"], "project");
+  });
+
   it("ignores project settings for an untrusted project", async () => {
     const fixture = await createSettingsFixture();
     await writeSettings(fixture.projectSettingsPath, {
       discovery: { rootPatterns: [] },
-      skills: { enabled: false },
+      skills: { enabled: false, agentSkills: { local: false } },
       ui: { showWarnings: false },
     });
 
@@ -681,6 +786,7 @@ describe("settings loading", () => {
 
     assert.deepEqual(untrusted.config.discovery.rootPatterns, [".git", ".repo"]);
     assert.equal(untrusted.config.skills.enabled, true);
+    assert.deepEqual(untrusted.config.skills.agentSkills, { global: true, local: true });
     assert.equal(untrusted.config.ui.showWarnings, true);
     assert.ok(
       untrusted.diagnostics.some(
@@ -693,6 +799,7 @@ describe("settings loading", () => {
 
     assert.deepEqual(trusted.config.discovery.rootPatterns, []);
     assert.equal(trusted.config.skills.enabled, false);
+    assert.deepEqual(trusted.config.skills.agentSkills, { global: true, local: false });
     assert.equal(trusted.config.ui.showWarnings, true);
   });
 

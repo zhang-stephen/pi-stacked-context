@@ -3,7 +3,7 @@ import { access, realpath, stat } from "node:fs/promises";
 import {
   buildIgnorePatterns,
   describeIgnorePolicy,
-  matchProjectAdapterCandidates,
+  matchLocalAdapterCandidates,
   type ReadDirectory,
   resolveGlobalAdapterCandidate,
 } from "../discovery/adapters.js";
@@ -182,7 +182,7 @@ async function collectGlobalCandidate(input: CollectGlobalInput): Promise<void> 
     input.context.diagnostics.push(
       createDiagnostic(
         "warning",
-        "adapter-environment-missing",
+        "source-environment-missing",
         `${input.source.label} references environment variable ${resolved.missingVariable ?? "unknown"}, which is not set; the global candidate is skipped.`,
         { field: input.source.field },
       ),
@@ -206,7 +206,7 @@ interface CollectLocalInput {
 }
 
 async function collectLocalCandidates(input: CollectLocalInput): Promise<void> {
-  const match = await matchProjectAdapterCandidates({
+  const match = await matchLocalAdapterCandidates({
     pattern: input.pattern,
     workspaceRoot: input.workspaceRoot,
     ignorePatterns: input.ignorePatterns,
@@ -227,7 +227,7 @@ async function collectLocalCandidates(input: CollectLocalInput): Promise<void> {
     input.context.diagnostics.push(
       createDiagnostic(
         "error",
-        "adapter-glob-failed",
+        "source-glob-failed",
         `${input.source.label} local pattern "${input.pattern}" could not be evaluated (${match.failure.code ?? "unknown error"}): ${match.failure.message}`,
         { field: input.source.field, sourcePath: input.workspaceRoot },
       ),

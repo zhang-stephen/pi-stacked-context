@@ -49,12 +49,7 @@ function repositoryPath(fixture: SkillRepository, ...segments: string[]): string
   return path.join(fixture.canonicalRepo, ...segments);
 }
 
-const disabledAdapters: Record<string, SkillAdapter> = {
-  agents: { global: null, local: null },
-  claude: { global: null, local: null },
-  opencode: { global: null, local: null },
-  dsh: { global: null, local: null },
-};
+const agentSkillsOff: AgentSkillsConfig = { global: false, local: false };
 
 interface ConfigPatch {
   readonly adapters?: Record<string, SkillAdapter>;
@@ -66,11 +61,6 @@ interface ConfigPatch {
 
 function createConfig(patch: ConfigPatch = {}) {
   const base = createDefaultConfig();
-  // Adapter-focused tests replace the adapter map to isolate one channel, so the
-  // standard sources default off unless a test enables them explicitly.
-  const agentSkills =
-    patch.agentSkills ??
-    (patch.adapters === undefined ? base.skills.agentSkills : { global: false, local: false });
   return {
     ...base,
     discovery: {
@@ -79,7 +69,7 @@ function createConfig(patch: ConfigPatch = {}) {
     },
     skills: {
       enabled: patch.skillsEnabled ?? base.skills.enabled,
-      agentSkills,
+      agentSkills: patch.agentSkills ?? base.skills.agentSkills,
       adapters: patch.adapters ?? base.skills.adapters,
     },
   };
@@ -156,72 +146,35 @@ afterEach(async () => {
 });
 
 describe("standard Agent Skills discovery", () => {
-  it("discovers the standard local directories when adapters are disabled", async () => {
+  it("returns each non-ignored local root once from a nested cwd", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
 
-    const result = await discover(
-      fixture,
-      createConfig({
-        adapters: disabledAdapters,
-        agentSkills: { global: false, local: true },
-      }),
-    );
+    const result = await discover(fixture, createDefaultConfig());
 
     assert.deepEqual(result.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
+    assert.equal(typeof result.durationMs, "number");
+    assert.ok(result.durationMs >= 0);
   });
 
-  it("discovers the standard user directory when adapters are disabled", async () => {
+  it("returns the standard user directory when it exists", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
     const userSkills = await createDirectory(path.join(fixture.home, ".agents", "skills"));
 
-    const result = await discover(
-      fixture,
-      createConfig({
-        adapters: disabledAdapters,
-        agentSkills: { global: true, local: false },
-      }),
-    );
+    const result = await discover(fixture, createDefaultConfig());
 
-    assert.deepEqual(result.skillPaths, [await realpath(userSkills)]);
-  });
-
-  it("disables the user and local standard channels independently", async () => {
-    const fixture = await createSkillRepository();
-    useIsolatedHome(fixture);
-    await createDirectory(path.join(fixture.home, ".agents", "skills"));
-
-    const localOnly = await discover(
-      fixture,
-      createConfig({
-        adapters: disabledAdapters,
-        agentSkills: { global: false, local: true },
-      }),
-    );
-    assert.deepEqual(localOnly.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
-
-    const disabled = await discover(
-      fixture,
-      createConfig({
-        adapters: disabledAdapters,
-        agentSkills: { global: false, local: false },
-      }),
-    );
-    assert.deepEqual(disabled.skillPaths, []);
+    assert.deepEqual(result.skillPaths, [
+      await realpath(userSkills),
+      repositoryPath(fixture, "A", ".agents", "skills"),
+    ]);
   });
 
   it("does not discover harness directories without a declared adapter", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
 
-    const result = await discover(
-      fixture,
-      createConfig({
-        adapters: disabledAdapters,
-        agentSkills: { global: false, local: true },
-      }),
-    );
+    const result = await discover(fixture, createDefaultConfig());
 
     assert.equal(
       result.skillPaths.some((skillPath) => skillPath.includes(".claude")),
@@ -229,22 +182,26 @@ describe("standard Agent Skills discovery", () => {
       "Claude Code is not an implicit source",
     );
   });
-});
 
-describe("project skill discovery", () => {
-  it("returns each non-ignored project root once from a nested cwd", async () => {
+  it("disables the user and local standard channels independently", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
+    const userSkills = await createDirectory(path.join(fixture.home, ".agents", "skills"));
 
-    const result = await discover(fixture, createDefaultConfig());
+    const localOnly = await discover(
+      fixture,
+      createConfig({ agentSkills: { global: false, local: true } }),
+    );
+    assert.deepEqual(localOnly.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
 
-    assert.deepEqual(result.skillPaths, [
-      repositoryPath(fixture, ".claude", "skills"),
-      repositoryPath(fixture, "A", ".agents", "skills"),
-      repositoryPath(fixture, "A", "B", "C", ".claude", "skills"),
-    ]);
-    assert.equal(typeof result.durationMs, "number");
-    assert.ok(result.durationMs >= 0);
+    const globalOnly = await discover(
+      fixture,
+      createConfig({ agentSkills: { global: true, local: false } }),
+    );
+    assert.deepEqual(globalOnly.skillPaths, [await realpath(userSkills)]);
+
+    const disabled = await discover(fixture, createConfig({ agentSkills: agentSkillsOff }));
+    assert.deepEqual(disabled.skillPaths, []);
   });
 
   it("does not depend on cwd depth inside the workspace", async () => {
@@ -273,7 +230,9 @@ describe("project skill discovery", () => {
       assert.ok(isInside(fixture.canonicalRepo, skillPath));
     }
   });
+});
 
+describe("local adapter discovery", () => {
   it("anchors a relative pattern at the workspace root only", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
@@ -281,7 +240,8 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: ".claude" } },
       }),
     );
 
@@ -295,7 +255,8 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -312,22 +273,24 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude/skills" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: ".claude/skills" } },
       }),
     );
 
     assert.deepEqual(result.skillPaths, [repositoryPath(fixture, ".claude", "skills")]);
   });
 
-  it("anchors project patterns at cwd when root patterns are empty", async () => {
+  it("anchors local patterns at cwd when root patterns are empty", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
 
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         rootPatterns: [],
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -344,8 +307,9 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         additionalIgnorePaths: ["vendor/generated"],
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -359,7 +323,7 @@ describe("project skill discovery", () => {
     );
   });
 
-  it("does not import a project candidate that resolves outside the workspace", async (context) => {
+  it("does not import a local candidate that resolves outside the workspace", async (context) => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
     const outsideSkills = await createDirectory(path.join(fixture.root, "outside", "skills"));
@@ -373,7 +337,8 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -400,7 +365,8 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -418,7 +384,8 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: ".claude" } },
       }),
     );
 
@@ -430,7 +397,7 @@ describe("project skill discovery", () => {
   });
 });
 
-describe("global skill discovery", () => {
+describe("global adapter discovery", () => {
   it("expands $HOME to the user harness directory", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
@@ -439,7 +406,8 @@ describe("global skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, custom: { global: "$HOME/.custom", local: null } },
+        agentSkills: agentSkillsOff,
+        adapters: { custom: { global: "$HOME/.custom", local: null } },
       }),
     );
 
@@ -456,8 +424,8 @@ describe("global skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         adapters: {
-          ...disabledAdapters,
           // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises the documented environment form.
           custom: { global: "${CUSTOM_HOME:-$HOME/.missing}", local: null },
         },
@@ -475,8 +443,8 @@ describe("global skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         adapters: {
-          ...disabledAdapters,
           // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises the documented tilde default.
           dsh: { global: "${DSH_HOME:-~/.dsh}", local: null },
         },
@@ -493,8 +461,8 @@ describe("global skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         adapters: {
-          ...disabledAdapters,
           missing: { global: path.join(fixture.root, "absent"), local: null },
           claude: { global: null, local: ".claude" },
         },
@@ -512,25 +480,31 @@ describe("global skill discovery", () => {
     );
   });
 
-  it("deduplicates global and project candidates that share a physical path", async () => {
+  it("deduplicates standard and adapter candidates that share a physical path", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
 
     const result = await discover(
       fixture,
       createConfig({
-        adapters: {
-          ...disabledAdapters,
-          claude: { global: path.join(fixture.repo, ".claude"), local: ".claude" },
-        },
+        adapters: { mirror: { global: "$HOME/.agents", local: "**/.agents" } },
       }),
     );
 
-    assert.deepEqual(result.skillPaths, [repositoryPath(fixture, ".claude", "skills")]);
+    assert.deepEqual(result.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
     assert.ok(
-      result.diagnostics.some((diagnostic) => diagnostic.code === "candidate-duplicate"),
-      "expected a candidate-duplicate diagnostic",
+      result.diagnostics.some(
+        (diagnostic) =>
+          diagnostic.code === "candidate-missing" &&
+          diagnostic.field === "skills.agentSkills.global",
+      ),
+      "the standard user source keeps its own provenance identity",
     );
+    const duplicate = result.diagnostics.find(
+      (diagnostic) => diagnostic.code === "candidate-duplicate",
+    );
+    assert.ok(duplicate, "expected a candidate-duplicate diagnostic");
+    assert.equal(duplicate.field, "skills.adapters.mirror.local");
   });
 });
 
@@ -548,7 +522,8 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -561,7 +536,7 @@ describe("invalid candidates", () => {
     );
   });
 
-  it("reports an unreadable candidate without dropping unrelated roots", async (context) => {
+  it("reports an unreadable standard candidate without dropping unrelated roots", async (context) => {
     if (process.platform === "win32") {
       context.skip("Windows permission bits cannot make a directory unreadable this way");
       return;
@@ -574,17 +549,17 @@ describe("invalid candidates", () => {
       const result = await discover(
         fixture,
         createConfig({
-          adapters: {
-            ...disabledAdapters,
-            agents: { global: null, local: "**/.agents" },
-            claude: { global: null, local: ".claude" },
-          },
+          adapters: { claude: { global: null, local: ".claude" } },
         }),
       );
 
       assert.deepEqual(result.skillPaths, [repositoryPath(fixture, ".claude", "skills")]);
       assert.ok(
-        result.diagnostics.some((diagnostic) => diagnostic.code === "candidate-unreadable"),
+        result.diagnostics.some(
+          (diagnostic) =>
+            diagnostic.code === "candidate-unreadable" &&
+            diagnostic.field === "skills.agentSkills.local",
+        ),
       );
     } finally {
       await chmod(unreadable, 0o755);
@@ -599,7 +574,8 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       {
@@ -634,7 +610,8 @@ describe("invalid candidates", () => {
       const result = await discover(
         fixture,
         createConfig({
-          adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+          agentSkills: agentSkillsOff,
+          adapters: { claude: { global: null, local: "**/.claude" } },
         }),
       );
 
@@ -656,15 +633,16 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       { readdir: throwingReadDirectory("simulated glob failure", "EIO") },
     );
 
     assert.deepEqual(result.skillPaths, []);
-    const failure = result.diagnostics.find((entry) => entry.code === "adapter-glob-failed");
-    assert.ok(failure, "expected an adapter-glob-failed diagnostic");
+    const failure = result.diagnostics.find((entry) => entry.code === "source-glob-failed");
+    assert.ok(failure, "expected a source-glob-failed diagnostic");
     assert.equal(failure.level, "error");
     assert.equal(failure.field, "skills.adapters.claude.local");
     assert.match(failure.message, /simulated glob failure/);
@@ -675,7 +653,7 @@ describe("invalid candidates", () => {
     );
   });
 
-  it("skips project candidates when the workspace root cannot be canonicalized", async () => {
+  it("skips local candidates when the workspace root cannot be canonicalized", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
     const globalSkills = await createDirectory(path.join(fixture.home, ".custom", "skills"));
@@ -684,8 +662,8 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
+        agentSkills: agentSkillsOff,
         adapters: {
-          ...disabledAdapters,
           claude: { global: null, local: "**/.claude" },
           custom: { global: "$HOME/.custom", local: null },
         },
@@ -708,7 +686,7 @@ describe("invalid candidates", () => {
     assert.match(rootDiagnostic.message, /EACCES/);
     assert.ok(
       result.diagnostics.some((entry) => entry.code === "candidate-containment-unavailable"),
-      "expected each skipped project candidate to be diagnosed",
+      "expected each skipped local candidate to be diagnosed",
     );
     assert.equal(
       result.diagnostics.some((entry) => entry.code === "candidate-outside-workspace"),
@@ -725,7 +703,8 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       {
@@ -750,7 +729,7 @@ describe("invalid candidates", () => {
     );
   });
 
-  it("accepts a project candidate that canonicalizes to the workspace root", async (context) => {
+  it("accepts a local candidate that canonicalizes to the workspace root", async (context) => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
     const rootSkills = path.join(fixture.repo, ".claude", "skills");
@@ -764,7 +743,8 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
+        agentSkills: agentSkillsOff,
+        adapters: { claude: { global: null, local: ".claude" } },
       }),
     );
 
@@ -791,10 +771,10 @@ describe("reload semantics", () => {
   it("recomputes candidates from disk on every call", async () => {
     const fixture = await createSkillRepository();
     useIsolatedHome(fixture);
-    const config = createConfig();
+    const config = createDefaultConfig();
 
     const first = await discover(fixture, config);
-    const added = await createDirectory(path.join(fixture.repo, "New", ".claude", "skills"));
+    const added = await createDirectory(path.join(fixture.repo, "New", ".agents", "skills"));
     const second = await discover(fixture, config);
 
     assert.notEqual(first.skillPaths, second.skillPaths);
@@ -808,6 +788,6 @@ describe("reload semantics", () => {
       third.skillPaths.includes(repositoryPath(fixture, "A", ".agents", "skills")),
       false,
     );
-    assert.ok(third.skillPaths.includes(repositoryPath(fixture, ".claude", "skills")));
+    assert.ok(third.skillPaths.includes(await realpath(added)));
   });
 });
