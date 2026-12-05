@@ -4,7 +4,7 @@ import { describe, it } from "vitest";
 import extension from "../../src/index.js";
 
 describe("extension entry point", () => {
-  it("registers the resources_discover handler when Pi loads the factory", () => {
+  it("registers the resource and instruction handlers when Pi loads the factory", () => {
     const registeredEvents: string[] = [];
     const api = {
       on(event: string) {
@@ -15,6 +15,13 @@ describe("extension entry point", () => {
 
     extension(api);
 
-    assert.deepEqual(registeredEvents, ["resources_discover"]);
+    assert.deepEqual(registeredEvents, [
+      "resources_discover",
+      "session_start",
+      "session_compact",
+      "session_tree",
+      "context",
+      "tool_result",
+    ]);
   });
 });

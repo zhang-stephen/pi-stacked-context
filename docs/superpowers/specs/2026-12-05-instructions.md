@@ -1,6 +1,6 @@
 ---
 title: Directory Instructions via Tool-Result Context
-status: approved
+status: in-progress
 plan: ../plans/2026-12-05-resource-pipelines.md
 ---
 
@@ -127,6 +127,7 @@ AGENTS.override.md -> AGENTS.md -> CLAUDE.md
 ```
 
 Select at most one existing candidate per directory using this fallback order.
+A candidate that exists but cannot be inspected stays selected instead of falling back, so the read attempt reports it as unreadable and rejects the atomic addition; only a path proven absent continues the fallback order.
 
 This is deterministic candidate selection compatible with Pi's native file model, not semantic priority management.
 
@@ -182,6 +183,7 @@ Visible snapshot: a tool result containing this source is currently model-visibl
 ### 10.1 Visibility reconciliation
 
 At the final pre-provider context stage, inspect extension-owned metadata on visible read tool results and reconcile visible source IDs.
+A block counts only when its source ID and `Content-SHA256` both equal the snapshot the branch currently knows, so a stale, malformed, or other-generation block never suppresses the current snapshot.
 
 This stage performs bookkeeping only. It must not insert, replace, or restore messages.
 
@@ -234,8 +236,9 @@ Known snapshots are reused even if their source files change. Ordinary reads do 
 
 1. Clear known and visible extension-owned instruction snapshots.
 2. Clear pending additions and bookkeeping for the old context.
-3. Rediscover lazily on subsequent reads.
-4. Read current source content during that rediscovery.
+3. Persist a reset entry at the new generation, so a resume that follows before any new read cannot restore snapshots from the replaced context.
+4. Rediscover lazily on subsequent reads.
+5. Read current source content during that rediscovery.
 
 ### Resume and tree navigation
 
@@ -286,6 +289,9 @@ Persist branch-local state with `pi.appendEntry()` or equivalent:
 - Normalized scope.
 - Content snapshot and hash.
 - Known/visible bookkeeping and revision.
+
+Compaction and reload persist their entry with `reset: true`; ordinary snapshot and direct-read entries do not.
+Restoring a branch normalizes each persisted payload and ignores malformed snapshots, source IDs, and direct-read pairs, while a reset entry still bounds its generation.
 
 Safety requirements:
 

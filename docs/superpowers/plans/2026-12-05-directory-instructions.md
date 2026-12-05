@@ -1,7 +1,7 @@
 ---
 title: Directory Instructions
 status: in-progress
-progress: 0/1
+progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
 
@@ -17,12 +17,12 @@ Read the parent plan global constraints, shared interfaces, authorization bounda
 - Test: `tests/unit/instructions.test.ts`, `tests/unit/instruction-budgets.test.ts`, `tests/integration/instructions.test.ts`, `tests/integration/instruction-prune.test.ts`
 - Track: this plan, the parent plan, and `docs/superpowers/STATUS.md`
 
-- [ ] **Step 1: Verify Pi read-result and final-context APIs**
+- [x] **Step 1: Verify Pi read-result and final-context APIs**
 
 Inspect Pi 1.8+ declarations and `pi-subdir-context@1.1.7` behavior for structured `read` arguments, successful tool-result augmentation, native context-file identification, final pre-provider context inspection, compaction, reload, resume, and `pi.appendEntry()`.
 Use those APIs at the `src/index.ts` boundary. If visibility cannot be inspected without rewriting context, stop and resolve the spec.
 
-- [ ] **Step 2: Write failing instruction discovery, visibility, budget, and lifecycle tests**
+- [x] **Step 2: Write failing instruction discovery, visibility, budget, and lifecycle tests**
 
 `tests/unit/instructions.test.ts` pins fallback order `AGENTS.override.md` -> `AGENTS.md` -> `CLAUDE.md`, at most one file per directory, cwd-to-target order, direct-read self-exclusion, sibling exclusion, and no semantic priority text.
 For target `A/B/C/D/E/F.py`, consider only instruction directories through `E`, exclude Pi-native entries and ancestors outside the extension cwd boundary, and never treat `F.py` as a directory.
@@ -76,7 +76,7 @@ Pruned bytes stop counting toward visible totals while known snapshots remain pe
 
 `tests/integration/instruction-prune.test.ts` simulates `pi-context-prune@3.2.0` `pruneOn: "agent-message"` behavior: the original augmented read result leaves model context, a later read reattaches the cached snapshot, and no custom permanent instruction message or system-prompt rewrite occurs.
 
-- [ ] **Step 3: Run instruction tests and verify RED**
+- [x] **Step 3: Run instruction tests and verify RED**
 
 ```bash
 npx vitest run tests/unit/instructions.test.ts tests/unit/instruction-budgets.test.ts tests/integration/instructions.test.ts tests/integration/instruction-prune.test.ts
@@ -84,7 +84,7 @@ npx vitest run tests/unit/instructions.test.ts tests/unit/instruction-budgets.te
 
 Expected: FAIL because instruction modules are absent.
 
-- [ ] **Step 4: Implement discovery, visibility, atomic injection, and persistence**
+- [x] **Step 4: Implement discovery, visibility, atomic injection, and persistence**
 
 Implement the interfaces from Step 2 using native paths and realpath where available.
 Read only missing snapshots; ordinary reads never refresh known content.
@@ -93,19 +93,19 @@ Track known and visible states separately and perform visibility reconciliation 
 Persist source path/ID, normalized scope, content/hash, branch-local revision, and generation through `pi.appendEntry()` or the verified equivalent.
 Restore only selected-branch state on resume/fork/tree navigation.
 
-- [ ] **Step 5: Wire successful read results and lifecycle events**
+- [x] **Step 5: Wire successful read results and lifecycle events**
 
 In `src/index.ts`, handle only successful structured `read` results inside session cwd.
 Exclude direct self-reads and native Pi context entries.
 Clear snapshots/pending bookkeeping on compact and `/reload`; reconcile actual visibility after resume and navigation.
 One unreadable or oversized source produces a warning without blocking unrelated resources or the underlying read.
 
-- [ ] **Step 6: Run focused and full tests**
+- [x] **Step 6: Run focused and full tests**
 
 Run the Step 3 command, then `npm run check`.
 Expected: all instruction and existing skills tests pass, including prune recovery, no automatic refresh, compact refresh, visible deduplication, and atomic budgets.
 
-- [ ] **Step 7: Update README and tracking, then run release gates**
+- [x] **Step 7: Update README and tracking, then run release gates**
 
 Document instruction filenames/fallback order, cwd boundary, soft scope labels, visible deduplication, prune recovery, no automatic refresh, compact/reload refresh, budgets, direct-read behavior, and security limits.
 Update the support matrix to mark instructions released and rules/operational commands pending.
@@ -113,11 +113,11 @@ Mark Steps 1-8 complete in this milestone plan and set its `progress: 1/1`. Set 
 Leave release steps unchecked. The Step 8 checkbox becomes true when its commit lands.
 Run the full release-gate command set from Task 1 Step 7 and inspect all results.
 
-- [ ] **Step 8: Commit the functional milestone**
+- [x] **Step 8: Commit the functional milestone**
 
 ```bash
 git add src tests README.md docs/superpowers/plans docs/superpowers/STATUS.md
-git commit -m "feat: inject scoped directory instructions"
+git commit -m "feat: add directory instructions"
 ```
 
 - [ ] **Step 9: Push and validate the release-please PR**

@@ -3,9 +3,9 @@
 `pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses.
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
-**Milestone status.** Configured skill discovery and its shared configuration layer are implemented in `master`.
-Directory instructions, additive rule packs, the settings dialog, and the operational commands are not released yet; see the support matrix below.
-The npm registry currently serves the `0.0.0-stage` placeholder that reserved the package name, so the next release-please release is the first installable version of this behavior.
+**Milestone status.** Configured skill discovery, its shared configuration layer, and directory instructions are implemented in `master`.
+Additive rule packs, the settings dialog, and the operational commands are not released yet; see the support matrix below.
+The npm registry currently serves `pi-stacked-context@1.0.0` with skill discovery, so directory instructions arrive in the next release-please release.
 
 ## Install
 
@@ -27,6 +27,41 @@ Startup and the native `/reload` command both run a fresh discovery pass, so no 
 - Sorts results deterministically for reproducible output; that order is not skill-name precedence.
 
 Pi performs the rest of the work: recursive discovery below each root, frontmatter validation, duplicate-name handling, prompt listing, and skill loading.
+
+## Directory instructions
+
+Pi already loads global instructions and the workspace-root to cwd chain, and it owns the system prompt.
+The extension extends that model below the session cwd by appending to the read result that needed the instructions.
+
+- A successful `read` of a file inside the session cwd activates the instructions between cwd and the read file's directory.
+- Each directory selects at most one file, trying `AGENTS.override.md`, then `AGENTS.md`, then `CLAUDE.md`; that fallback order is deterministic file selection, not semantic priority.
+- Applicable sources are appended to the same tool result in outer-to-inner order with a `Scope:` label and a `Content-SHA256:` line, so no extra turn, custom message, or system-prompt change is needed.
+- Scope labels are soft context derived from the source directory; no source is described as overriding another and model adherence is not guaranteed.
+- The cwd directory and every ancestor remain Pi-native, and reads outside cwd never activate extension instructions.
+- Reads in sibling branches produce separate additions for each chain, and the read file itself is never treated as an instruction directory.
+- A source is appended only while its content is not already model-visible, so a second read in the same directory reuses the cached snapshot instead of repeating it.
+- A visible block counts only for the content hash the branch currently knows, so a stale or other-generation block never hides the snapshot a read still needs.
+- A candidate that exists but cannot be inspected or read stays selected instead of falling back, and its atomic addition is rejected with an unreadable diagnostic.
+- Pruning a read result also removes its instruction text; a later relevant read appends the cached snapshot again instead of re-reading the source.
+- Ordinary source edits do not refresh a cached snapshot.
+  Compaction and native `/reload` clear cached snapshots and visible bookkeeping, and the next read captures current content.
+- Reading an instruction file directly never appends that same file to its own result; the direct read is treated as that source's visible representation.
+- Resumed, forked, and re-navigated sessions restore only the selected branch's cached snapshots and visible bookkeeping, and actual visibility is reconciled from the transcript before the next provider request.
+
+Instruction content is text and is never executed.
+Discovery walks parents of an already read file, so there is no recursive scan, no symlink traversal, and no filesystem watcher or network access.
+
+### Instruction budgets
+
+| Budget | Default | Applies to |
+| --- | ---: | --- |
+| `instructions.maxFileBytes` | 32768 | One instruction source |
+| `instructions.maxInjectionBytes` | 65536 | One read result addition |
+| `instructions.maxVisibleBytes` | 65536 | All model-visible extension additions |
+
+The complete chain for one read result is accepted or rejected as one unit, so a partial ancestor chain is never injected.
+Oversized content produces a diagnostic that names the source, the exceeded limit, and the actual byte count, and it is never silently truncated.
+Pruned additions stop counting toward the visible limit while their cached snapshots remain available for a later re-addition.
 
 ## Zero configuration
 
@@ -86,7 +121,7 @@ Examples:
       "company": { "global": "$HOME/.company", "project": "**/.company" }
     }
   },
-  "instructions": { "enabled": true, "maxFileBytes": 32768 },
+  "instructions": { "enabled": true, "maxFileBytes": 32768, "maxInjectionBytes": 65536, "maxVisibleBytes": 65536 },
   "rules": { "enabled": true, "maxBundleBytes": 65536 },
   "ui": { "showStatus": true, "showWarnings": true }
 }
@@ -111,21 +146,24 @@ Project settings cannot raise a global budget, re-enable a disabled feature, or 
 ## Reload
 
 Native `/reload` reconstructs configuration and candidates from disk.
+It also clears cached instruction snapshots and their visible bookkeeping, and persists a reset generation, so the next read captures current source content and a resume that follows reload cannot restore replaced snapshots.
 There is no extension reload command and no filesystem watcher; every discovery pass recomputes its result, so added directories appear and removed directories disappear after reload.
 
 ## Diagnostics
 
 Each discovery pass collects diagnostics for settings problems, adapter values, workspace root and ignore policy, unreadable scan directories, missing or unreadable candidates, glob evaluation failures, duplicates, and candidates outside the workspace.
 Sensitive environment values are never printed; a missing variable is reported by name only.
+Instruction handling adds diagnostics for the native versus extension-managed range, the selected candidate per directory, content hashes and the compact/reload generation, re-additions caused by lost visibility, and rejected atomic additions with budget usage.
+Warnings and errors raised while handling a read are also shown to the user when `ui.showWarnings` is enabled.
 A read-only `/stacked-context status` command that renders these diagnostics is not released yet.
 
 ## Support matrix
 
 | Area | Status |
 | --- | --- |
-| Configured skill discovery (`resources_discover` / `skillPaths`) | Released in this milestone |
-| Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in this milestone |
-| Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Not yet released |
+| Configured skill discovery (`resources_discover` / `skillPaths`) | Released in the `1.0.0` milestone |
+| Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
+| Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Implemented in `master`, next release |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Not yet released |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain` | Not yet released |
 | Settings dialog and provenance display | Not yet released |
