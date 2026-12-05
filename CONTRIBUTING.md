@@ -10,7 +10,8 @@ Thank you for contributing. This project intentionally keeps a small implementat
 
 ## Read the specifications
 
-Start with the specification for the area you are changing:
+Read `docs/superpowers/STATUS.md` for active execution documents and `docs/superpowers/AGENTS.md` for their tracking protocol.
+Then start with the specification for the area you are changing:
 
 | Area | Specification |
 | --- | --- |
@@ -44,6 +45,8 @@ Format fixes and lint fixes are separate from behavioral changes where practical
 
 Use real temporary directories for discovery tests. Test both success and boundary behavior: missing files, unreadable paths, deep nesting, siblings, trust rejection, pruning, compaction, and Windows path forms.
 
+Text files use LF only and UTF-8 without BOM. Characters are limited to ASCII, Han script characters, and emoji; use ASCII punctuation and symbols. Specs, plans, code, comments, tests, commit messages, and documentation use English.
+
 ## Dependency changes
 
 Prefer Node and Pi APIs first, then maintained npm packages. Explain every new runtime dependency in the commit or pull request. Do not rely on transitive dependencies or other installed extensions.
@@ -63,6 +66,8 @@ Do not commit local settings, credentials, logs, `node_modules`, coverage, `.pi/
 
 ## Pull requests
 
+Use rebase only for PR merges. Merge commits and squash merges are forbidden.
+
 Describe:
 
 - The behavioral purpose.
@@ -75,6 +80,6 @@ Describe:
 
 The project is MIT licensed.
 
-Release-please turns Conventional Commits into release PRs and owns package versions and `CHANGELOG.md`; never edit either manually. An operator-authorized release PR merge creates the `pi-stacked-context-vX.Y.Z` tag and GitHub release, then `.github/workflows/release.yml` runs fresh checks and publishes to npm with Trusted Publishing (OIDC).
+Release-please turns Conventional Commits into release PRs and owns package versions and `CHANGELOG.md`; never edit either manually. Every functional milestone updates `README.md`. After fresh checks pass, an authorized `gh pr merge <release-pr> --rebase --delete-branch` creates the `pi-stacked-context-vX.Y.Z` tag and GitHub release, then `.github/workflows/release.yml` runs fresh checks and publishes to npm with Trusted Publishing (OIDC). Verify publication before starting the next functional milestone.
 
 Do not create tags or run routine `npm publish` manually. Releases remain explicit operator-authorized actions, not an automatic consequence of a passing build.

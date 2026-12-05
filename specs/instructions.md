@@ -39,7 +39,7 @@ It does not cover:
 4. Append full source content to the triggering read result.
 5. Deduplicate source paths for the rest of the session.
 
-This specification adopts steps 1–4. Session-only deduplication is replaced with model-visibility-aware deduplication so pruned instructions can be introduced again by a later read.
+This specification adopts steps 1-4. Session-only deduplication is replaced with model-visibility-aware deduplication so pruned instructions can be introduced again by a later read.
 
 ## 4. Core model
 
@@ -166,7 +166,7 @@ If the read itself targets an instruction file, its direct content serves as tha
 
 ## 10. Visibility-aware deduplication
 
-Session-only statements such as “this source was injected once” are insufficient because pruning can remove the read result.
+Session-only statements such as "this source was injected once" are insufficient because pruning can remove the read result.
 
 The extension tracks two distinct states:
 

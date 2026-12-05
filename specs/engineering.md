@@ -114,8 +114,10 @@ Use Biome as the single formatter and linter rather than separate Prettier/ESLin
 Defaults:
 
 - Two-space indentation.
-- LF line endings.
+- LF line endings only; reject CRLF and bare CR.
 - UTF-8 without BOM.
+- Text characters are limited to ASCII, Han script characters, and emoji. Use ASCII punctuation and symbols; do not use curly quotes, Unicode dashes, Unicode arrows, or mathematical symbol substitutes.
+- `scripts/check-text.mjs` and `npm run check:text` enforce line endings and allowed characters for tracked and untracked, non-ignored text files. The aggregate `npm run check` includes this check.
 - Final newline.
 - Double quotes in TypeScript.
 - Semicolons.
@@ -282,6 +284,10 @@ perf: ...
 chore: ...
 ```
 
+- Each approved functional milestone is one independently verifiable `feat` or `fix` commit containing its implementation, tests, necessary specification changes, README support-matrix updates, and spec/plan tracking updates.
+- Every functional milestone updates `README.md` in the same milestone commit.
+- Pure documentation, test-only, refactor, release-record, or maintenance commits do not require a standalone release.
+- An approved goal-mode plan may carry explicit, scoped operator authorization to push its planned commits and rebase-merge only their corresponding release-please PRs after all gates pass.
 - Do not commit `node_modules`, coverage, logs, local task state, credentials, or packed tarballs.
 - Do not amend or rewrite published/shared history without explicit operator approval.
 - `origin` is the canonical remote; do not add replacement remotes without explanation.
@@ -319,17 +325,23 @@ The initial manifest version is `0.0.0`; with `bump-minor-pre-major`, the first 
 
 Never manually edit the package version or changelog, run `npm version`, create release tags, or run `npm publish` for routine releases.
 
-An authorized release follows this flow:
+An authorized release follows this serial flow:
 
-1. Conventional Commits on `master` cause release-please to open or update a release PR.
-2. The operator reviews the release PR and explicitly authorizes its merge.
-3. Merging creates the component-prefixed tag and GitHub release.
-4. The publish job checks out that tag and runs `npm ci`, `npm run check`, and `npm pack --dry-run`.
-5. npm publication uses Trusted Publishing with GitHub OIDC and `--provenance --access public`.
+1. Before push, require a clean tree, fresh `npm run check`, `npm pack --dry-run`, assessed `npm audit --omit=dev` findings, intended package contents, matching specs/README/tracking, and no credentials or local settings. Record the full milestone commit SHA.
+2. Push only the current verified milestone and its documentation updates to `master` under explicit or plan-scoped authorization.
+3. Select the `ci.yml` push run whose `headSha` exactly equals the milestone SHA and watch it with `gh run watch <ci-run-id> --exit-status`. This exact-SHA matrix is the pre-merge CI gate. A release PR created by the default `GITHUB_TOKEN` is not expected to trigger its own pull-request checks.
+4. Watch the release-please run for the same milestone SHA. Use `gh pr list` and `gh pr view` to verify base `master`, the expected release-please head branch, only the current milestone, and only release-managed version file changes.
+5. Immediately before merge, query the remote `master` SHA with `gh api` and require it still equals the milestone SHA. If master moved, stop and revalidate instead of merging onto unreviewed content.
+6. Rebase-merge only that release PR with `gh pr merge <release-pr> --rebase --delete-branch`. Rebase is the only permitted PR merge method; merge commits and squash merges are forbidden. Never bypass branch protection if required PR checks are unavailable.
+7. Merging creates the component-prefixed tag and GitHub release. Watch the publish run with `gh run list --workflow=release.yml` and `gh run watch <publish-run-id> --exit-status`. The publish job checks out that tag and runs `npm ci`, `npm run check`, and `npm pack --dry-run`; npm publication uses Trusted Publishing with GitHub OIDC and `--provenance --access public`.
+8. Fetch the tag and compare it with the milestone SHA. Only `.release-please-manifest.json`, `CHANGELOG.md`, `package.json`, and `package-lock.json` may differ. Verify the expected tag, GitHub Release, and exact npm version against `https://registry.npmjs.org`, then run `git pull --rebase origin master` and `git fetch --tags origin`.
+9. Record release evidence in the plan's Release Log with a docs-only commit. Do not start or push the next functional milestone until this verification succeeds.
+
+Expected version numbers in plans are informational; release-please outputs remain authoritative. Never batch two functional milestones into one release unless the operator approves a replan.
 
 No npm token is stored in the repository. The npm package's trusted publisher must authorize `zhang-stephen/pi-stacked-context` and `.github/workflows/release.yml`. Missing first-package setup or publisher permission is a release blocker to report, not a reason to switch to an ad-hoc token.
 
-A single explicitly authorized bootstrap exception was used for `pi-stacked-context@0.0.0-stage`: a registry-only stub containing only `package.json` and README was manually published to reserve the package name and enable Trusted Publisher setup. The repository's no-op `0.0.0` source package was validated but not manually published. The placeholder has no tag and leaves the release-please manifest at `0.0.0`. No further manual-publish exception is permitted.
+A single explicitly authorized bootstrap exception was used for `pi-stacked-context@0.0.0-stage`: a registry-only stub containing only `package.json` and README was manually published to reserve the package name and enable Trusted Publisher setup. The repository's no-op `0.0.0` source package was validated but not manually published. The placeholder has no release tag and leaves the release-please manifest at `0.0.0`. No further manual-publish exception is permitted. A local annotated `baseline/goal-execution-YYYY-MM-DD` tag is an execution marker only, is never pushed, and is not a release.
 
 A release still requires a clean working tree, fresh checks, matching specs/README, intended package contents, and no credentials or local settings. Do not create accounts, broaden permissions, rotate credentials, or bypass branch protection.
 

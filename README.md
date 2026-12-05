@@ -8,7 +8,7 @@
 - Appends nested `AGENTS.md` / `CLAUDE.md` instructions to relevant read results.
 - Loads additive `.agents/rules` and `.claude/rules` packs through prunable, recoverable tool results.
 
-The accepted behavior is documented in [`specs/`](./specs/).
+The accepted behavior is documented in [`specs/`](./specs/). Execution status and the tracked implementation spec/plan are indexed by [`docs/superpowers/STATUS.md`](./docs/superpowers/STATUS.md). Each functional release updates this README with its actual support matrix.
 
 ## Status
 
@@ -31,6 +31,6 @@ See `CONTRIBUTING.md` and `AGENTS.md` for engineering and release rules.
 
 ## Release process
 
-Versions, tags, changelogs, and GitHub releases are owned by release-please. After an authorized release PR merge, GitHub Actions verifies the tagged package and publishes through npm Trusted Publishing using the official npm registry.
+Versions, tags, changelogs, and GitHub releases are owned by release-please. Functional milestones are released serially. Each milestone updates this README, waits for CI, and merges only its corresponding release PR with `gh pr merge <release-pr> --rebase --delete-branch`. GitHub Actions verifies the tagged package and publishes through npm Trusted Publishing using the official npm registry. The next milestone starts only after publication is verified.
 
 The one-time `0.0.0-stage` registry-only placeholder was manually published to reserve the npm name. It contains only a stub `package.json` and README, has no tag, and leaves the release-please manifest at `0.0.0`. The repository's no-op `0.0.0` source package was validated locally but not manually published.

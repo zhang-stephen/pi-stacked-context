@@ -376,6 +376,8 @@ Default values:
 }
 ```
 
+Every budget is an integer from 1 through 1048576 bytes. Non-integer or below-minimum values are treated as unset with a field diagnostic; values above the ceiling are clamped to 1048576 and diagnosed. Layer merging still selects the smallest valid configured value.
+
 These values configure the hard limits defined in the instructions and rules specifications. They do not enable silent truncation.
 
 Changing a budget does not retroactively rewrite history. Full reconstruction occurs on native `/reload` or compaction according to each resource specification.
