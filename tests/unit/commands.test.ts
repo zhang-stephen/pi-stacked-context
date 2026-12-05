@@ -198,6 +198,9 @@ describe("stacked-context command", () => {
     );
     const command = onlyCommand();
     const ctx = createFakeContext(fixture.cwd);
+    // Split the documented environment form so the assertion never contains a
+    // literal placeholder that Biome flags as a suspicious template string.
+    const adapterExpression = ["$", "{STACKED_CONTEXT_MISSING}", "/.claude"].join("");
 
     const messages = await run(command, "status", ctx);
     const combined = messages.join("\n");
@@ -205,7 +208,7 @@ describe("stacked-context command", () => {
     assert.match(combined, /Resources: skills on; instructions on; rules on/);
     assert.ok(!combined.includes("16384"), "status does not print effective budget values");
     assert.ok(
-      !combined.includes("${STACKED_CONTEXT_MISSING}/.claude"),
+      !combined.includes(adapterExpression),
       "status does not print the raw adapter expression",
     );
     assert.ok(
