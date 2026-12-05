@@ -14,11 +14,11 @@ import { BUDGET_MAX_BYTES, BUDGET_MIN_BYTES, CONFIG_VERSION } from "./defaults.j
 const KNOWN_SECTIONS = ["discovery", "skills", "instructions", "rules", "ui"];
 const KNOWN_TOP_LEVEL_KEYS = ["version", ...KNOWN_SECTIONS];
 const UNSAFE_ADAPTER_NAMES = new Set(["__proto__", "prototype", "constructor"]);
-const CHANNELS = ["global", "project"] as const;
+const CHANNELS = ["global", "local"] as const;
 
 export interface AdapterLayer {
   global?: string | null;
-  project?: string | null;
+  local?: string | null;
 }
 
 export interface DiscoveryLayer {
@@ -517,7 +517,7 @@ function parseAdaptersSection(
       continue;
     }
     for (const key of Object.keys(rawAdapter)) {
-      if (key !== "global" && key !== "project") {
+      if (key !== "global" && key !== "local") {
         diagnostics.push(
           createDiagnostic(
             "warning",
@@ -562,7 +562,7 @@ function parseAdaptersSection(
         );
         continue;
       }
-      if (channel === "project") {
+      if (channel === "local") {
         const problem = workspaceRelativePatternProblem(trimmed);
         if (problem !== null) {
           diagnostics.push(
@@ -781,11 +781,11 @@ function mergeAdapters(
         projectAdapter?.global,
         provenance,
       ),
-      project: resolveAdapterField(
-        `skills.adapters.${name}.project`,
-        baseAdapter?.project ?? null,
-        globalAdapter?.project,
-        projectAdapter?.project,
+      local: resolveAdapterField(
+        `skills.adapters.${name}.local`,
+        baseAdapter?.local ?? null,
+        globalAdapter?.local,
+        projectAdapter?.local,
         provenance,
       ),
     };

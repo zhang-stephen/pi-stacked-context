@@ -160,7 +160,7 @@ describe("resources_discover handoff", () => {
     const fixture = await createFixture();
     useFixtureEnvironment(fixture);
     await writeSettings(fixture.projectSettingsPath, {
-      skills: { adapters: { claude: { global: null, project: null } } },
+      skills: { adapters: { claude: { global: null, local: null } } },
     });
 
     const untrusted = await discoverSkillPaths(fixture, false);

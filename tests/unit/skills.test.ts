@@ -50,10 +50,10 @@ function repositoryPath(fixture: SkillRepository, ...segments: string[]): string
 }
 
 const disabledAdapters: Record<string, SkillAdapter> = {
-  agents: { global: null, project: null },
-  claude: { global: null, project: null },
-  opencode: { global: null, project: null },
-  dsh: { global: null, project: null },
+  agents: { global: null, local: null },
+  claude: { global: null, local: null },
+  opencode: { global: null, local: null },
+  dsh: { global: null, local: null },
 };
 
 interface ConfigPatch {
@@ -281,7 +281,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: ".claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
       }),
     );
 
@@ -295,7 +295,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -312,7 +312,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: ".claude/skills" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude/skills" } },
       }),
     );
 
@@ -327,7 +327,7 @@ describe("project skill discovery", () => {
       fixture,
       createConfig({
         rootPatterns: [],
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -345,7 +345,7 @@ describe("project skill discovery", () => {
       fixture,
       createConfig({
         additionalIgnorePaths: ["vendor/generated"],
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -373,7 +373,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -400,7 +400,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -418,7 +418,7 @@ describe("project skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: ".claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
       }),
     );
 
@@ -439,7 +439,7 @@ describe("global skill discovery", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, custom: { global: "$HOME/.custom", project: null } },
+        adapters: { ...disabledAdapters, custom: { global: "$HOME/.custom", local: null } },
       }),
     );
 
@@ -459,7 +459,7 @@ describe("global skill discovery", () => {
         adapters: {
           ...disabledAdapters,
           // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises the documented environment form.
-          custom: { global: "${CUSTOM_HOME:-$HOME/.missing}", project: null },
+          custom: { global: "${CUSTOM_HOME:-$HOME/.missing}", local: null },
         },
       }),
     );
@@ -478,7 +478,7 @@ describe("global skill discovery", () => {
         adapters: {
           ...disabledAdapters,
           // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises the documented tilde default.
-          dsh: { global: "${DSH_HOME:-~/.dsh}", project: null },
+          dsh: { global: "${DSH_HOME:-~/.dsh}", local: null },
         },
       }),
     );
@@ -495,8 +495,8 @@ describe("global skill discovery", () => {
       createConfig({
         adapters: {
           ...disabledAdapters,
-          missing: { global: path.join(fixture.root, "absent"), project: null },
-          claude: { global: null, project: ".claude" },
+          missing: { global: path.join(fixture.root, "absent"), local: null },
+          claude: { global: null, local: ".claude" },
         },
       }),
     );
@@ -521,7 +521,7 @@ describe("global skill discovery", () => {
       createConfig({
         adapters: {
           ...disabledAdapters,
-          claude: { global: path.join(fixture.repo, ".claude"), project: ".claude" },
+          claude: { global: path.join(fixture.repo, ".claude"), local: ".claude" },
         },
       }),
     );
@@ -548,7 +548,7 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
     );
 
@@ -576,8 +576,8 @@ describe("invalid candidates", () => {
         createConfig({
           adapters: {
             ...disabledAdapters,
-            agents: { global: null, project: "**/.agents" },
-            claude: { global: null, project: ".claude" },
+            agents: { global: null, local: "**/.agents" },
+            claude: { global: null, local: ".claude" },
           },
         }),
       );
@@ -599,7 +599,7 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       {
@@ -616,7 +616,7 @@ describe("invalid candidates", () => {
     );
     assert.ok(diagnostic, "expected a candidate-scan-unreadable diagnostic");
     assert.equal(diagnostic.level, "warning");
-    assert.equal(diagnostic.field, "skills.adapters.claude.project");
+    assert.equal(diagnostic.field, "skills.adapters.claude.local");
     assert.match(diagnostic.message, /EACCES/);
     assert.ok(diagnostic.message.includes(blocked), "the diagnostic must name the directory");
   });
@@ -634,7 +634,7 @@ describe("invalid candidates", () => {
       const result = await discover(
         fixture,
         createConfig({
-          adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+          adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
         }),
       );
 
@@ -656,7 +656,7 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       { readdir: throwingReadDirectory("simulated glob failure", "EIO") },
@@ -666,7 +666,7 @@ describe("invalid candidates", () => {
     const failure = result.diagnostics.find((entry) => entry.code === "adapter-glob-failed");
     assert.ok(failure, "expected an adapter-glob-failed diagnostic");
     assert.equal(failure.level, "error");
-    assert.equal(failure.field, "skills.adapters.claude.project");
+    assert.equal(failure.field, "skills.adapters.claude.local");
     assert.match(failure.message, /simulated glob failure/);
     assert.equal(
       result.diagnostics.some((entry) => entry.code === "unsafe-pattern"),
@@ -686,8 +686,8 @@ describe("invalid candidates", () => {
       createConfig({
         adapters: {
           ...disabledAdapters,
-          claude: { global: null, project: "**/.claude" },
-          custom: { global: "$HOME/.custom", project: null },
+          claude: { global: null, local: "**/.claude" },
+          custom: { global: "$HOME/.custom", local: null },
         },
       }),
       fixture.cwd,
@@ -725,7 +725,7 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: "**/.claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: "**/.claude" } },
       }),
       fixture.cwd,
       {
@@ -764,7 +764,7 @@ describe("invalid candidates", () => {
     const result = await discover(
       fixture,
       createConfig({
-        adapters: { ...disabledAdapters, claude: { global: null, project: ".claude" } },
+        adapters: { ...disabledAdapters, claude: { global: null, local: ".claude" } },
       }),
     );
 

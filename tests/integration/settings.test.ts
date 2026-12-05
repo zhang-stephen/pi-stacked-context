@@ -99,8 +99,8 @@ describe("settings editor delegation", () => {
       skills: {
         enabled: true,
         adapters: {
-          claude: { global: "$HOME/.claude", project: "**/.claude" },
-          company: { global: "$HOME/.company", project: "**/.company" },
+          claude: { global: "$HOME/.claude", local: "**/.claude" },
+          company: { global: "$HOME/.company", local: "**/.company" },
         },
       },
       mystery: { keep: true },
@@ -120,7 +120,7 @@ describe("settings editor delegation", () => {
     >;
     assert.equal((raw.skills as Record<string, unknown>).enabled, false);
     assert.deepEqual((raw.skills as Record<string, unknown>).adapters, {
-      company: { global: "$HOME/.company", project: "**/.company" },
+      company: { global: "$HOME/.company", local: "**/.company" },
     });
     const reloaded = await store.load({ trustedProject: false });
     assert.equal(

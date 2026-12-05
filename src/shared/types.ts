@@ -15,7 +15,7 @@ export interface Diagnostic {
 /** One adapter entry. Both channels are independent and may be disabled. */
 export interface SkillAdapter {
   global: string | null;
-  project: string | null;
+  local: string | null;
 }
 
 export interface DiscoveryConfig {

@@ -143,21 +143,21 @@ function describeAdapters(
 ): string[] {
   const lines: string[] = ["Skill adapters:"];
   const rawGlobal = readAdapterValues(detail.layers.global);
-  const rawProject = trusted ? readAdapterValues(detail.layers.project) : null;
+  const rawLocal = trusted ? readAdapterValues(detail.layers.project) : null;
   for (const name of Object.keys(config.skills.adapters).sort()) {
     const effective = config.skills.adapters[name];
     if (effective === undefined) {
       continue;
     }
     const globalValue = effective.global === null ? "disabled" : effective.global;
-    const projectValue = effective.project === null ? "disabled" : effective.project;
+    const localValue = effective.local === null ? "disabled" : effective.local;
     lines.push(`  ${name}:`);
     lines.push(`    global: ${globalValue} [raw ${rawAdapterValue(rawGlobal, name, "global")}]`);
     lines.push(
-      `    project: ${projectValue} [${
-        rawProject === null
+      `    local: ${localValue} [${
+        rawLocal === null
           ? provenanceLabel("untrusted")
-          : `raw ${rawAdapterValue(rawProject, name, "project")}`
+          : `raw ${rawAdapterValue(rawLocal, name, "local")}`
       }]`,
     );
   }
@@ -166,14 +166,14 @@ function describeAdapters(
 
 function readAdapterValues(
   layer: ConfigurationLayer,
-): Record<string, { global?: string | null; project?: string | null }> {
+): Record<string, { global?: string | null; local?: string | null }> {
   return layer.skills?.adapters ?? {};
 }
 
 function rawAdapterValue(
-  values: Record<string, { global?: string | null; project?: string | null }>,
+  values: Record<string, { global?: string | null; local?: string | null }>,
   name: string,
-  channel: "global" | "project",
+  channel: "global" | "local",
 ): string {
   const value = values[name]?.[channel];
   if (value === undefined) {

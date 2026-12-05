@@ -69,10 +69,10 @@ describe("configuration defaults", () => {
     assert.deepEqual(defaults.discovery.rootPatterns, [".git", ".repo"]);
     assert.deepEqual(defaults.discovery.additionalIgnorePaths, []);
     assert.deepEqual(defaults.skills.adapters, {
-      agents: { global: "$HOME/.agents", project: "**/.agents" },
-      claude: { global: "$HOME/.claude", project: "**/.claude" },
-      opencode: { global: "$HOME/.config/opencode", project: "**/.opencode" },
-      dsh: { global: dshGlobal, project: "**/.dsh" },
+      agents: { global: "$HOME/.agents", local: "**/.agents" },
+      claude: { global: "$HOME/.claude", local: "**/.claude" },
+      opencode: { global: "$HOME/.config/opencode", local: "**/.opencode" },
+      dsh: { global: dshGlobal, local: "**/.dsh" },
     });
     assert.deepEqual(defaults.skills.agentSkills, { global: true, local: true });
     assert.equal(defaults.skills.enabled, true);
@@ -143,56 +143,56 @@ describe("agent skills switches", () => {
 describe("adapter layering", () => {
   it("inherits absent adapter fields from the previous layer", () => {
     const globalLayer: ConfigurationLayer = {
-      skills: { adapters: { claude: { project: "packages/*/.claude" } } },
+      skills: { adapters: { claude: { local: "packages/*/.claude" } } },
     };
 
     const merged = mergeConfigurationLayers(defaults, globalLayer, {}, true);
 
     assert.deepEqual(merged.config.skills.adapters.claude, {
       global: "$HOME/.claude",
-      project: "packages/*/.claude",
+      local: "packages/*/.claude",
     });
-    assert.equal(merged.provenance["skills.adapters.claude.project"], "global");
+    assert.equal(merged.provenance["skills.adapters.claude.local"], "global");
     assert.equal(merged.provenance["skills.adapters.claude.global"], "default");
   });
 
   it("disables each adapter field independently with null and whitespace", () => {
     const projectLayer: ConfigurationLayer = {
-      skills: { adapters: { claude: { global: null, project: "   " } } },
+      skills: { adapters: { claude: { global: null, local: "   " } } },
     };
 
     const merged = mergeConfigurationLayers(defaults, {}, projectLayer, true);
 
-    assert.deepEqual(merged.config.skills.adapters.claude, { global: null, project: null });
+    assert.deepEqual(merged.config.skills.adapters.claude, { global: null, local: null });
     assert.equal(merged.provenance["skills.adapters.claude.global"], "project");
   });
 
   it("lets a trusted project replace one channel without touching the other", () => {
     const globalLayer: ConfigurationLayer = {
-      skills: { adapters: { claude: { global: "$HOME/.claude", project: "**/.claude" } } },
+      skills: { adapters: { claude: { global: "$HOME/.claude", local: "**/.claude" } } },
     };
     const projectLayer: ConfigurationLayer = {
-      skills: { adapters: { claude: { project: "packages/**/.claude" } } },
+      skills: { adapters: { claude: { local: "packages/**/.claude" } } },
     };
 
     const merged = mergeConfigurationLayers(defaults, globalLayer, projectLayer, true);
 
     assert.deepEqual(merged.config.skills.adapters.claude, {
       global: "$HOME/.claude",
-      project: "packages/**/.claude",
+      local: "packages/**/.claude",
     });
   });
 
   it("adds custom adapters next to the built-in ones", () => {
     const globalLayer: ConfigurationLayer = {
-      skills: { adapters: { custom: { global: "$HOME/.custom", project: "**/.custom" } } },
+      skills: { adapters: { custom: { global: "$HOME/.custom", local: "**/.custom" } } },
     };
 
     const merged = mergeConfigurationLayers(defaults, globalLayer, {}, true);
 
     assert.deepEqual(merged.config.skills.adapters.custom, {
       global: "$HOME/.custom",
-      project: "**/.custom",
+      local: "**/.custom",
     });
     assert.equal(Object.keys(merged.config.skills.adapters).length, 5);
   });
@@ -396,7 +396,7 @@ describe("layer isolation", () => {
   it("does not mutate the defaults object", () => {
     mergeConfigurationLayers(
       defaults,
-      { skills: { enabled: false, adapters: { claude: { project: null } } } },
+      { skills: { enabled: false, adapters: { claude: { local: null } } } },
       { discovery: { additionalIgnorePaths: ["generated"] } },
       true,
     );
@@ -404,7 +404,7 @@ describe("layer isolation", () => {
     assert.equal(defaults.skills.enabled, true);
     assert.deepEqual(defaults.skills.adapters.claude, {
       global: "$HOME/.claude",
-      project: "**/.claude",
+      local: "**/.claude",
     });
     assert.deepEqual(defaults.discovery.additionalIgnorePaths, []);
   });
@@ -510,19 +510,19 @@ describe("settings loading", () => {
     for (const unsafePattern of unsafePatterns) {
       const fixture = await createSettingsFixture();
       await writeSettings(fixture.projectSettingsPath, {
-        skills: { adapters: { claude: { project: unsafePattern } } },
+        skills: { adapters: { claude: { local: unsafePattern } } },
       });
 
       const configuration = await loadFixture(fixture, true);
       const claudeAdapter = configuration.config.skills.adapters.claude;
       assert.ok(claudeAdapter, "the built-in claude adapter must keep its defaults");
 
-      assert.equal(claudeAdapter.project, "**/.claude", `expected ${unsafePattern} to be rejected`);
+      assert.equal(claudeAdapter.local, "**/.claude", `expected ${unsafePattern} to be rejected`);
       assert.ok(
         configuration.diagnostics.some(
           (diagnostic) =>
             diagnostic.code === "unsafe-pattern" &&
-            diagnostic.field === "skills.adapters.claude.project",
+            diagnostic.field === "skills.adapters.claude.local",
         ),
         `expected an unsafe-pattern diagnostic for ${unsafePattern}`,
       );
@@ -534,13 +534,13 @@ describe("settings loading", () => {
     for (const unsafePattern of unsafePatterns) {
       const fixture = await createSettingsFixture();
       await writeSettings(fixture.projectSettingsPath, {
-        skills: { adapters: { claude: { project: unsafePattern } } },
+        skills: { adapters: { claude: { local: unsafePattern } } },
       });
 
       const configuration = await loadFixture(fixture, true);
 
       assert.equal(
-        configuration.config.skills.adapters.claude?.project,
+        configuration.config.skills.adapters.claude?.local,
         "**/.claude",
         `expected ${unsafePattern} to be rejected`,
       );
@@ -548,7 +548,7 @@ describe("settings loading", () => {
         configuration.diagnostics.some(
           (diagnostic) =>
             diagnostic.code === "unsafe-pattern" &&
-            diagnostic.field === "skills.adapters.claude.project",
+            diagnostic.field === "skills.adapters.claude.local",
         ),
         `expected an unsafe-pattern diagnostic for ${unsafePattern}`,
       );

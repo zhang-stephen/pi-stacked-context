@@ -39,11 +39,11 @@ export const BUILT_IN_IGNORE_PATHS = [
  * `${VAR:-default}` forms; they are expanded during discovery, not here.
  */
 export const DEFAULT_ADAPTERS: Record<string, SkillAdapter> = {
-  agents: { global: "$HOME/.agents", project: "**/.agents" },
-  claude: { global: "$HOME/.claude", project: "**/.claude" },
-  opencode: { global: "$HOME/.config/opencode", project: "**/.opencode" },
+  agents: { global: "$HOME/.agents", local: "**/.agents" },
+  claude: { global: "$HOME/.claude", local: "**/.claude" },
+  opencode: { global: "$HOME/.config/opencode", local: "**/.opencode" },
   // biome-ignore lint/suspicious/noTemplateCurlyInString: raw default keeps the documented environment form.
-  dsh: { global: "${DSH_HOME:-~/.dsh}", project: "**/.dsh" },
+  dsh: { global: "${DSH_HOME:-~/.dsh}", local: "**/.dsh" },
 };
 
 export function createDefaultConfig(): EffectiveConfig {
@@ -78,7 +78,7 @@ export function createDefaultConfig(): EffectiveConfig {
 function cloneAdapters(adapters: Record<string, SkillAdapter>): Record<string, SkillAdapter> {
   const cloned: Record<string, SkillAdapter> = {};
   for (const [name, adapter] of Object.entries(adapters)) {
-    cloned[name] = { global: adapter.global, project: adapter.project };
+    cloned[name] = { global: adapter.global, local: adapter.local };
   }
   return cloned;
 }

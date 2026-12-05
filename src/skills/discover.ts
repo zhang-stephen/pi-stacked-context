@@ -35,7 +35,7 @@ export interface SkillDiscoveryResult {
   durationMs: number;
 }
 
-type CandidateChannel = "global" | "project";
+type CandidateChannel = "global" | "local";
 
 interface CanonicalPath {
   readonly path: string | null;
@@ -103,7 +103,7 @@ export async function discoverSkillRoots(
       createDiagnostic(
         "warning",
         "workspace-root-unreadable",
-        `Workspace root ${workspace.root} could not be canonicalized (${canonicalWorkspaceRoot.code ?? "unknown error"}); project candidates are skipped because containment cannot be verified.`,
+        `Workspace root ${workspace.root} could not be canonicalized (${canonicalWorkspaceRoot.code ?? "unknown error"}); local candidates are skipped because containment cannot be verified.`,
         { sourcePath: workspace.root },
       ),
     );
@@ -127,7 +127,7 @@ export async function discoverSkillRoots(
     });
   }
   if (agentSkills.local) {
-    await collectProjectCandidates({
+    await collectLocalCandidates({
       context,
       source: { label: "Agent Skills", field: "skills.agentSkills.local" },
       pattern: AGENT_SKILLS_LOCAL_PATTERN,
@@ -152,11 +152,11 @@ export async function discoverSkillRoots(
         home,
       });
     }
-    if (adapter.project !== null) {
-      await collectProjectCandidates({
+    if (adapter.local !== null) {
+      await collectLocalCandidates({
         context,
-        source: { label, field: `skills.adapters.${adapterName}.project` },
-        pattern: adapter.project,
+        source: { label, field: `skills.adapters.${adapterName}.local` },
+        pattern: adapter.local,
         workspaceRoot: workspace.root,
         ignorePatterns,
         readdir: input.fileSystem?.readdir,
@@ -196,7 +196,7 @@ async function collectGlobalCandidate(input: CollectGlobalInput): Promise<void> 
   });
 }
 
-interface CollectProjectInput {
+interface CollectLocalInput {
   readonly context: CandidateContext;
   readonly source: CandidateSource;
   readonly pattern: string;
@@ -205,7 +205,7 @@ interface CollectProjectInput {
   readonly readdir: ReadDirectory | undefined;
 }
 
-async function collectProjectCandidates(input: CollectProjectInput): Promise<void> {
+async function collectLocalCandidates(input: CollectLocalInput): Promise<void> {
   const match = await matchProjectAdapterCandidates({
     pattern: input.pattern,
     workspaceRoot: input.workspaceRoot,
@@ -217,7 +217,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "error",
         "unsafe-pattern",
-        `${input.source.label} project pattern is not a safe workspace-relative glob: ${match.unsafePattern}`,
+        `${input.source.label} local pattern is not a safe workspace-relative glob: ${match.unsafePattern}`,
         { field: input.source.field },
       ),
     );
@@ -228,7 +228,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "error",
         "adapter-glob-failed",
-        `${input.source.label} project pattern "${input.pattern}" could not be evaluated (${match.failure.code ?? "unknown error"}): ${match.failure.message}`,
+        `${input.source.label} local pattern "${input.pattern}" could not be evaluated (${match.failure.code ?? "unknown error"}): ${match.failure.message}`,
         { field: input.source.field, sourcePath: input.workspaceRoot },
       ),
     );
@@ -239,7 +239,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "warning",
         "candidate-scan-unreadable",
-        `${input.source.label} project scan could not read ${unreadable.directory} (${unreadable.code ?? "unknown error"}); skills below it are skipped.`,
+        `${input.source.label} local scan could not read ${unreadable.directory} (${unreadable.code ?? "unknown error"}); skills below it are skipped.`,
         { field: input.source.field },
       ),
     );
@@ -248,7 +248,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
     input.context.diagnostics.push(
       createDiagnostic(
         "info",
-        "project-pattern-empty",
+        "local-pattern-empty",
         `${input.source.label} pattern "${input.pattern}" matched no directory below ${input.workspaceRoot}.`,
         { field: input.source.field, sourcePath: input.workspaceRoot },
       ),
@@ -258,7 +258,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
   for (const candidatePath of match.candidates) {
     await addCandidate(input.context, {
       source: input.source,
-      channel: "project",
+      channel: "local",
       candidatePath,
     });
   }
@@ -328,7 +328,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
     return;
   }
 
-  if (request.channel === "project") {
+  if (request.channel === "local") {
     const workspaceRoot = context.canonicalWorkspaceRoot.path;
     if (workspaceRoot === null) {
       context.diagnostics.push(

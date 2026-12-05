@@ -52,11 +52,11 @@ function adapterFields(tab: string): FieldMap {
       trim: true,
       stripControlChars: true,
     });
-    fields[`skills.adapters.${name}.project`] = field.string({
+    fields[`skills.adapters.${name}.local`] = field.string({
       tab,
-      label: `${name} project pattern`,
+      label: `${name} local pattern`,
       description: "Workspace-root glob. A blank value disables this channel.",
-      default: adapter.project ?? "",
+      default: adapter.local ?? "",
       placeholder: "Blank disables this channel",
       trim: true,
       stripControlChars: true,
