@@ -1,15 +1,14 @@
 import path from "node:path";
-import { loadConfigurationDetail, type LoadedConfigurationDetail } from "../config/settings.js";
-import type { ConfigurationLayer } from "../config/schema.js";
+import { loadConfigurationDetail } from "../config/settings.js";
 import { findWorkspaceRoot } from "../discovery/roots.js";
 import type { InstructionState } from "../instructions/state.js";
-import { hasRulePointerEmitted, type RuleState } from "../rules/state.js";
+import type { RuleState } from "../rules/state.js";
 import {
   latestDiagnosticSnapshot,
   type DiagnosticResource,
   type DiagnosticsState,
 } from "../shared/diagnostics.js";
-import type { EffectiveConfig } from "../shared/types.js";
+import type { Diagnostic, EffectiveConfig } from "../shared/types.js";
 import { discoverSkillRoots } from "../skills/discover.js";
 
 /** Resource state that read-only operational commands may inspect. */
@@ -25,7 +24,17 @@ export interface OperationsContext {
   isProjectTrusted(): boolean;
 }
 
-const DIAGNOSTIC_DISPLAY_LIMIT = 20;
+/** Diagnostics shown per recorded pass in the compact status summary. */
+const DIAGNOSTIC_SECTION_LIMIT = 3;
+
+/** Diagnostics shown across every pass in the compact status summary. */
+const DIAGNOSTIC_TOTAL_LIMIT = 9;
+
+/** Fixed standard Agent Skills channels and their display labels. */
+export const AGENT_SKILLS_CHANNELS = [
+  { key: "global", label: "user directory (~/.agents/skills)" },
+  { key: "local", label: "local directories (**/.agents/skills)" },
+] as const;
 
 const PROVENANCE_LABELS: Record<string, string> = {
   default: "Default",
@@ -51,6 +60,11 @@ export function provenanceLabel(provenance: string): string {
   return PROVENANCE_LABELS[provenance] ?? provenance;
 }
 
+/**
+ * Compact operational summary. Effective values, raw layer values, and the
+ * per-adapter channel table belong to explain, so status stays a short view of
+ * workspace, trust, enablement, source counts, and bounded diagnostics.
+ */
 export async function buildStatusReport(
   ctx: OperationsContext,
   state: OperationsState,
@@ -68,240 +82,143 @@ export async function buildStatusReport(
   const workspace = await findWorkspaceRoot(cwd, config.discovery.rootPatterns);
 
   lines.push(`Session cwd: ${cwd}`);
-  lines.push(`Project trust: ${trusted ? "trusted" : "untrusted"}`);
   lines.push(
-    `Workspace root: ${workspace.root}${
+    `Workspace: ${workspace.root}${
       workspace.matchedPattern === undefined
         ? " (no root marker; cwd is the root)"
         : ` (matched "${workspace.matchedPattern}")`
     }`,
   );
+  lines.push(`Project trust: ${trusted ? "trusted" : "untrusted; project settings are ignored"}`);
   lines.push(
-    `Global settings: ${detail.paths.global} ${
-      detail.present.global ? "[loaded]" : "[not present; Default]"
+    `Resources: skills ${enabledLabel(config.skills.enabled)}; instructions ${enabledLabel(
+      config.instructions.enabled,
+    )}; rules ${enabledLabel(config.rules.enabled)}`,
+  );
+
+  const discovery = config.skills.enabled ? await discoverSkillRoots({ cwd, config }) : undefined;
+  lines.push(
+    `Agent Skills: ${
+      config.skills.enabled
+        ? AGENT_SKILLS_CHANNELS.map(
+            (channel) =>
+              `${channel.label} ${config.skills.agentSkills[channel.key] ? "on" : "off"}`,
+          ).join("; ")
+        : "not evaluated (skills discovery disabled)"
+    }`,
+  );
+  lines.push(`Adapters: ${describeDeclaredAdapters(config)}`);
+  lines.push(
+    `Skills: ${
+      discovery === undefined ? "disabled" : `${discovery.skillPaths.length} root(s) discovered`
     }`,
   );
   lines.push(
-    `Project settings: ${detail.paths.project} [${
-      trusted
-        ? detail.present.project
-          ? "loaded"
-          : "not present; Default"
-        : provenanceLabel("untrusted")
-    }]`,
+    `Instructions: ${state.instructionState.known.size} known source(s), ${state.instructionState.visibleSourceIds.size} visible`,
   );
+  lines.push(
+    `Rules: ${state.ruleState.activeByScope.size} active scope(s), ${activeRuleSourceCount(
+      state.ruleState,
+    )} source(s)`,
+  );
+  lines.push(`Notifications: showWarnings ${enabledLabel(config.ui.showWarnings)}`);
 
   lines.push("");
-  lines.push("Effective configuration and provenance:");
-  for (const field of Object.keys(detail.provenance).sort()) {
-    const value = readEffectiveValue(config, field);
-    const provenance = detail.provenance[field] ?? "default";
-    const clamped = detail.diagnostics.some(
-      (diagnostic) => diagnostic.code === "budget-clamped" && diagnostic.field === field,
-    );
-    const label = clamped
-      ? `${provenanceLabel(provenance)}; ${provenanceLabel("clamped")}`
-      : provenanceLabel(provenance);
-    lines.push(`  ${field}: ${formatValue(value)} [${label}]`);
-  }
-
-  lines.push("");
-  lines.push(...describeAdapters(detail, config, trusted));
-  lines.push("");
-  await appendSkillsSection(lines, cwd, workspace, config);
-  lines.push("");
-  appendInstructionsSection(lines, state.instructionState, config);
-  lines.push("");
-  appendRulesSection(lines, state.ruleState, config);
-  lines.push("");
-  appendUiSection(lines, config, detail.provenance);
-
-  const currentDiagnostics = [...detail.diagnostics];
-  lines.push("");
-  lines.push("Diagnostics:");
-  const rendered = appendDiagnostics(lines, currentDiagnostics);
-  if (rendered === 0) {
-    lines.push("  none in the latest configuration load");
-  }
-  for (const resource of ["configuration", "skills", "instructions", "rules"] as const) {
-    const snapshot = latestDiagnosticSnapshot(state.diagnosticsState, resource);
-    if (snapshot === undefined) {
-      continue;
-    }
-    lines.push(
-      `  last ${resource} pass ${snapshot.reference} (generation ${snapshot.generation}):`,
-    );
-    appendDiagnostics(lines, snapshot.diagnostics);
-  }
+  appendDiagnosticSummaries(lines, {
+    configuration: detail.diagnostics,
+    skills: discovery?.diagnostics ?? [],
+    skillsEnabled: discovery !== undefined,
+    state,
+  });
   return lines.join("\n");
 }
 
-function describeAdapters(
-  detail: LoadedConfigurationDetail,
-  config: EffectiveConfig,
-  trusted: boolean,
-): string[] {
-  const lines: string[] = ["Declared skill adapters:"];
+function enabledLabel(enabled: boolean): string {
+  return enabled ? "on" : "off";
+}
+
+function describeDeclaredAdapters(config: EffectiveConfig): string {
   const names = Object.keys(config.skills.adapters).sort();
   if (names.length === 0) {
-    lines.push("  none");
-    return lines;
+    return "none declared";
   }
-  const rawGlobal = readAdapterValues(detail.layers.global);
-  const rawLocal = trusted ? readAdapterValues(detail.layers.project) : null;
-  for (const name of names) {
-    const effective = config.skills.adapters[name];
-    if (effective === undefined) {
+  return `${names.join(", ")} (${names.length} declared)`;
+}
+
+function activeRuleSourceCount(state: RuleState): number {
+  let sources = 0;
+  for (const bundle of state.activeByScope.values()) {
+    sources += bundle.sources.length;
+  }
+  return sources;
+}
+
+interface DiagnosticSummaryInput {
+  readonly configuration: readonly Diagnostic[];
+  readonly skills: readonly Diagnostic[];
+  readonly skillsEnabled: boolean;
+  readonly state: OperationsState;
+}
+
+/**
+ * Renders only actionable diagnostics, at most three per pass and nine in
+ * total. Informational passes are reproducible from live state, so they are
+ * omitted instead of becoming status noise.
+ */
+function appendDiagnosticSummaries(lines: string[], input: DiagnosticSummaryInput): void {
+  const sections: { label: string; diagnostics: Diagnostic[] }[] = [
+    { label: "configuration (current load)", diagnostics: actionable(input.configuration) },
+  ];
+  if (input.skillsEnabled) {
+    sections.push({ label: "skills (current discovery)", diagnostics: actionable(input.skills) });
+  }
+  for (const resource of ["instructions", "rules"] as const) {
+    const snapshot = latestDiagnosticSnapshot(input.state.diagnosticsState, resource);
+    if (snapshot === undefined) {
       continue;
     }
-    const globalValue = effective.global === null ? "disabled" : effective.global;
-    const localValue = effective.local === null ? "disabled" : effective.local;
-    lines.push(`  ${name}:`);
-    lines.push(`    global: ${globalValue} [raw ${rawAdapterValue(rawGlobal, name, "global")}]`);
-    lines.push(
-      `    local: ${localValue} [${
-        rawLocal === null
-          ? provenanceLabel("untrusted")
-          : `raw ${rawAdapterValue(rawLocal, name, "local")}`
-      }]`,
-    );
+    sections.push({
+      label: `${resource} ${snapshot.reference} (generation ${snapshot.generation})`,
+      diagnostics: actionable(snapshot.diagnostics),
+    });
   }
-  return lines;
-}
 
-function readAdapterValues(
-  layer: ConfigurationLayer,
-): Record<string, { global?: string | null; local?: string | null }> {
-  return layer.skills?.adapters ?? {};
-}
-
-function rawAdapterValue(
-  values: Record<string, { global?: string | null; local?: string | null }>,
-  name: string,
-  channel: "global" | "local",
-): string {
-  const value = values[name]?.[channel];
-  if (value === undefined) {
-    return "inherited";
-  }
-  return value === null ? "disabled" : value;
-}
-
-async function appendSkillsSection(
-  lines: string[],
-  cwd: string,
-  workspace: { root: string; matchedPattern?: string },
-  config: EffectiveConfig,
-): Promise<void> {
-  const discovery = await discoverSkillRoots({ cwd, config });
-  lines.push(`Skills: ${config.skills.enabled ? "enabled" : "disabled"}`);
-  lines.push(`  scan root: ${workspace.root}`);
-  if (discovery.skillPaths.length === 0) {
-    lines.push("  skill roots: none");
-  } else {
-    lines.push("  skill roots:");
-    for (const skillPath of discovery.skillPaths) {
-      lines.push(`    ${skillPath}`);
-    }
-  }
-  lines.push(`  discovery time: ${discovery.durationMs.toFixed(1)} ms`);
-  appendDiagnostics(lines, discovery.diagnostics);
-}
-
-function appendInstructionsSection(
-  lines: string[],
-  state: InstructionState,
-  config: EffectiveConfig,
-): void {
-  lines.push(`Instructions: ${config.instructions.enabled ? "enabled" : "disabled"}`);
-  lines.push(
-    `  budgets: file ${config.instructions.maxFileBytes} bytes; addition ${config.instructions.maxInjectionBytes} bytes; visible ${config.instructions.maxVisibleBytes} bytes`,
-  );
-  lines.push(`  generation: ${state.generation}`);
-  let visibleBytes = 0;
-  const snapshots = [...state.known.values()].sort((left, right) =>
-    left.sourcePath < right.sourcePath ? -1 : left.sourcePath > right.sourcePath ? 1 : 0,
-  );
-  if (snapshots.length === 0) {
-    lines.push("  known snapshots: none");
+  lines.push("Diagnostics:");
+  const populated = sections.filter((section) => section.diagnostics.length > 0);
+  if (populated.length === 0) {
+    lines.push("  none actionable on this branch");
     return;
   }
-  lines.push("  known snapshots:");
-  for (const snapshot of snapshots) {
-    const visible = state.visibleSourceIds.has(snapshot.sourceId);
-    if (visible) {
-      visibleBytes += snapshot.byteLength;
-    }
-    lines.push(
-      `    ${snapshot.sourcePath} [scope ${snapshot.scope}; ${snapshot.byteLength} bytes; hash ${snapshot.contentSha256}; revision ${snapshot.revision}; ${
-        visible ? "visible" : "pruned or not yet visible"
-      }]`,
-    );
-  }
-  lines.push(`  visible extension bytes: ${visibleBytes}`);
-}
 
-function appendRulesSection(lines: string[], state: RuleState, config: EffectiveConfig): void {
-  lines.push(`Rules: ${config.rules.enabled ? "enabled" : "disabled"}`);
-  lines.push(`  bundle budget: ${config.rules.maxBundleBytes} bytes`);
-  lines.push(`  generation: ${state.generation}`);
-  if (state.activeByScope.size === 0) {
-    lines.push("  active scopes: none");
-    return;
-  }
-  lines.push("  active scopes:");
-  for (const scope of [...state.activeByScope.keys()].sort()) {
-    const bundle = state.activeByScope.get(scope);
-    if (bundle === undefined) {
+  let shown = 0;
+  let omitted = 0;
+  for (const section of populated) {
+    if (shown >= DIAGNOSTIC_TOTAL_LIMIT) {
+      omitted += section.diagnostics.length;
       continue;
     }
-    lines.push(
-      `    ${scope} [ref ${bundle.scopeRef}; hash ${bundle.contentHash}; ${bundle.byteLength} bytes; ${bundle.sources.length} source(s); revision ${bundle.revision}; pointer ${
-        hasRulePointerEmitted(state, scope) ? "emitted" : "pending"
-      }]`,
-    );
+    const budget = Math.min(DIAGNOSTIC_SECTION_LIMIT, DIAGNOSTIC_TOTAL_LIMIT - shown);
+    const visible = section.diagnostics.slice(0, budget);
+    lines.push(`  ${section.label}:`);
+    for (const diagnostic of visible) {
+      lines.push(formatDiagnostic(diagnostic, "    "));
+      shown += 1;
+    }
+    omitted += section.diagnostics.length - visible.length;
   }
-}
-
-function appendUiSection(
-  lines: string[],
-  config: EffectiveConfig,
-  provenance: Record<string, string>,
-): void {
-  lines.push(
-    `UI: showWarnings ${formatValue(config.ui.showWarnings)} [${provenanceLabel(
-      provenance["ui.showWarnings"] ?? "default",
-    )}]`,
-  );
-}
-
-/** Appends at most the display limit and states how many were omitted. */
-function appendDiagnostics(
-  lines: string[],
-  diagnostics: readonly { level: string; code: string; message: string; sourcePath?: string }[],
-): number {
-  const shown = diagnostics.slice(0, DIAGNOSTIC_DISPLAY_LIMIT);
-  for (const diagnostic of shown) {
-    const source = diagnostic.sourcePath === undefined ? "" : ` (${diagnostic.sourcePath})`;
-    lines.push(`  [${diagnostic.level}] ${diagnostic.code}: ${diagnostic.message}${source}`);
-  }
-  const omitted = diagnostics.length - shown.length;
   if (omitted > 0) {
-    lines.push(`  ${omitted} more diagnostic(s) omitted from this display.`);
+    lines.push(`  ${omitted} more diagnostic(s) omitted from this summary.`);
   }
-  return diagnostics.length;
+  lines.push("  Run /stacked-context explain <path> for recorded detail.");
 }
 
-/** Reads a dotted effective value for the status table. */
-function readEffectiveValue(config: EffectiveConfig, dotted: string): unknown {
-  let current: unknown = config;
-  for (const segment of dotted.split(".")) {
-    if (typeof current !== "object" || current === null || !(segment in current)) {
-      return "(unset)";
-    }
-    current = (current as Record<string, unknown>)[segment];
-  }
-  return current;
+function actionable(diagnostics: readonly Diagnostic[]): Diagnostic[] {
+  return diagnostics.filter((diagnostic) => diagnostic.level !== "info");
+}
+
+function formatDiagnostic(diagnostic: Diagnostic, indent: string): string {
+  const source = diagnostic.sourcePath === undefined ? "" : ` (${diagnostic.sourcePath})`;
+  return `${indent}[${diagnostic.level}] ${diagnostic.code}: ${diagnostic.message}${source}`;
 }
 
 export function formatValue(value: unknown): string {

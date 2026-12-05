@@ -168,39 +168,108 @@ afterEach(async () => {
 });
 
 describe("status and explain commands", () => {
-  it("reports effective provenance with disabled, clamped, project, and untrusted labels", async () => {
+  it("reports a compact operational summary instead of effective values and an adapter table", async () => {
     const fixture = await createFixture();
     await writeSettings(
       fixture,
       {
         version: 1,
-        skills: { enabled: false },
-        instructions: { maxFileBytes: 2_000_000, maxVisibleBytes: 16384 },
+        skills: {
+          enabled: false,
+          adapters: { claude: { global: null, local: "**/.claude" } },
+        },
+        instructions: { maxVisibleBytes: 16384 },
       },
-      { version: 1, skills: { enabled: true }, rules: { maxBundleBytes: 4096 } },
+      { version: 1, rules: { maxBundleBytes: 4096 } },
     );
 
     const api = createFakeApi(() => undefined);
     extension(api as unknown as ExtensionAPI);
     const ctx = createFakeContext(fixture.cwd, true);
+    const entriesBefore = api.entries.length;
     const status = await runCommand(api, ctx, "status");
 
-    assert.match(status, /skills\.enabled: false \[Disabled by global policy\]/);
-    assert.match(status, /skills\.agentSkills\.global: true \[Default\]/);
-    assert.match(status, /skills\.agentSkills\.local: true \[Default\]/);
-    assert.doesNotMatch(status, /showStatus/);
-    assert.match(status, /showWarnings/);
-    assert.match(status, /instructions\.maxFileBytes: 32768 \[Default; Clamped by budget policy\]/);
-    assert.match(status, /instructions\.maxVisibleBytes: 16384 \[Global\]/);
-    assert.match(status, /rules\.maxBundleBytes: 4096 \[Project\]/);
-    assert.match(status, /Global settings: .*\[loaded\]/);
-    assert.match(status, /Project settings: .*\[loaded\]/);
+    assert.match(status, /^Stacked context status$/m);
+    assert.match(status, /Workspace: .*\(matched "\.git"\)/);
+    assert.match(status, /Project trust: trusted/);
+    assert.match(status, /Resources: skills off; instructions on; rules on/);
+    assert.match(status, /Agent Skills: not evaluated \(skills discovery disabled\)/);
+    assert.match(status, /Adapters: claude \(1 declared\)/);
+    assert.match(status, /Skills: disabled/);
+    assert.match(status, /Instructions: 0 known source\(s\), 0 visible/);
+    assert.match(status, /Rules: 0 active scope\(s\), 0 source\(s\)/);
+    assert.match(status, /Notifications: showWarnings on/);
+    assert.match(status, /Diagnostics:/);
+
+    for (const forbidden of [
+      "Effective configuration",
+      "raw ",
+      "maxVisibleBytes: 16384",
+      "maxBundleBytes: 4096",
+      "skills.enabled: false",
+      "showStatus",
+    ]) {
+      assert.ok(!status.includes(forbidden), `status must not print ${forbidden}`);
+    }
+    assert.doesNotMatch(status, /\*\*\/\.claude/, "the per-adapter channel table moved to explain");
+    assert.equal(api.entries.length, entriesBefore, "status stays read-only");
 
     const untrustedContext = createFakeContext(fixture.cwd, false);
     const untrusted = await runCommand(api, untrustedContext, "status");
-    assert.match(untrusted, /Ignored because project is untrusted/);
-    assert.match(untrusted, /not present; Default|\[loaded\]/);
-    assert.doesNotMatch(untrusted, /rules\.maxBundleBytes: 4096/);
+    assert.match(untrusted, /Project trust: untrusted/);
+    assert.doesNotMatch(untrusted, /maxBundleBytes: 4096/);
+  });
+
+  it("keeps Agent Skills and adapter channel detail with provenance in explain", async () => {
+    const fixture = await createFixture();
+    await writeSettings(
+      fixture,
+      {
+        version: 1,
+        skills: {
+          adapters: {
+            claude: { global: null, local: "**/.claude" },
+            custom: { global: "D:/shared/agent-config" },
+          },
+        },
+      },
+      null,
+    );
+
+    const api = createFakeApi(() => undefined);
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createFakeContext(fixture.cwd, true);
+    const explain = await runCommand(api, ctx, "explain C/D/file.py");
+
+    assert.match(explain, /^Agent Skills and adapters:$/m);
+    assert.match(explain, /user directory \(~\/\.agents\/skills\): on \[Default\]/);
+    assert.match(explain, /local directories \(\*\*\/\.agents\/skills\): on \[Default\]/);
+    assert.match(explain, /discovered roots: 1/);
+    assert.match(
+      explain,
+      /adapter "claude": global disabled \[Global\]; local \*\*\/\.claude \[Global\]/,
+    );
+    assert.match(
+      explain,
+      /adapter "custom": global D:\/shared\/agent-config \[Global\]; local disabled \[Default\]/,
+    );
+  });
+
+  it("bounds recorded diagnostic summaries in status", async () => {
+    const fixture = await createFixture();
+    await writeSettings(fixture, { version: 1, rules: { maxBundleBytes: 1 } }, null);
+    const api = createFakeApi(() => undefined);
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createFakeContext(fixture.cwd, true);
+
+    await api.emit("resources_discover", { cwd: fixture.cwd, reason: "startup" }, ctx);
+    await api.emit("session_start", { reason: "startup" }, ctx);
+    await api.emit("tool_result", readEvent(fixture.target, "call-1"), ctx);
+    const status = await runCommand(api, ctx, "status");
+
+    assert.match(status, /Diagnostics:/);
+    assert.match(status, /\[error\] budget_exceeded:/);
+    assert.match(status, /\/stacked-context explain <path>/);
   });
 
   it("shows candidates, hashes, activation, budgets, and recovery for one path", async () => {

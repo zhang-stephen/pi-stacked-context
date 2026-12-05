@@ -15,6 +15,7 @@ import { hasRulePointerEmitted } from "../rules/state.js";
 import { latestDiagnosticSnapshot } from "../shared/diagnostics.js";
 import type { EffectiveConfig } from "../shared/types.js";
 import {
+  AGENT_SKILLS_CHANNELS,
   EXPLAIN_DIAGNOSTIC_RESOURCES,
   type OperationsContext,
   type OperationsState,
@@ -22,6 +23,7 @@ import {
   provenanceLabel,
   resolveSessionCwd,
 } from "./status.js";
+import { discoverSkillRoots } from "../skills/discover.js";
 
 /**
  * Renders read-only diagnostics for one path. It reuses the same configuration,
@@ -81,6 +83,8 @@ export async function buildExplainReport(
     )}]`,
   );
 
+  lines.push("");
+  await appendAgentSkillsExplanation(lines, cwd, config, detail.provenance);
   lines.push("");
   await appendInstructionExplanation(
     lines,
@@ -267,4 +271,66 @@ async function isDirectory(target: string): Promise<boolean> {
     // command stays read-only and reports no filesystem failure of its own.
     return false;
   }
+}
+
+/**
+ * Per-target detail that status deliberately summarizes: the standard Agent
+ * Skills channels, the discovered skill roots, and every declared adapter
+ * channel with its provenance. No raw layer value is printed here either.
+ */
+async function appendAgentSkillsExplanation(
+  lines: string[],
+  cwd: string,
+  config: EffectiveConfig,
+  provenance: Record<string, string>,
+): Promise<void> {
+  lines.push("Agent Skills and adapters:");
+  for (const channel of AGENT_SKILLS_CHANNELS) {
+    const field = `skills.agentSkills.${channel.key}`;
+    const state = config.skills.agentSkills[channel.key] ? "on" : "off";
+    lines.push(`  ${channel.label}: ${state} [${provenanceLabel(provenance[field] ?? "default")}]`);
+  }
+  const discovery = config.skills.enabled ? await discoverSkillRoots({ cwd, config }) : undefined;
+  if (discovery === undefined) {
+    lines.push("  discovered roots: skipped (skills disabled)");
+  } else if (discovery.skillPaths.length === 0) {
+    lines.push("  discovered roots: none");
+  } else {
+    lines.push(`  discovered roots: ${discovery.skillPaths.length}`);
+    for (const skillPath of discovery.skillPaths) {
+      lines.push(`    ${skillPath}`);
+    }
+  }
+
+  const names = Object.keys(config.skills.adapters).sort();
+  if (names.length === 0) {
+    lines.push("  adapters: none declared");
+    return;
+  }
+  for (const name of names) {
+    const adapter = config.skills.adapters[name];
+    if (adapter === undefined) {
+      continue;
+    }
+    const global = describeAdapterChannel(
+      adapter.global,
+      `skills.adapters.${name}.global`,
+      provenance,
+    );
+    const local = describeAdapterChannel(
+      adapter.local,
+      `skills.adapters.${name}.local`,
+      provenance,
+    );
+    lines.push(`  adapter "${name}": global ${global}; local ${local}`);
+  }
+}
+
+function describeAdapterChannel(
+  value: string | null,
+  field: string,
+  provenance: Record<string, string>,
+): string {
+  const label = provenanceLabel(provenance[field] ?? "default");
+  return `${value === null ? "disabled" : value} [${label}]`;
 }

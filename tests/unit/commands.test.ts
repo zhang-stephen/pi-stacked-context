@@ -182,7 +182,7 @@ describe("stacked-context command", () => {
     assert.match(combined, /native \/reload/);
   });
 
-  it("keeps status read-only and shows provenance labels without secrets", async () => {
+  it("keeps status compact and never prints raw settings values or secrets", async () => {
     const fixture = await createFixture();
     vi.stubEnv("STACKED_CONTEXT_SECRET", "hunter2-secret-value");
     const settingsPath = path.join(fixture.agentDir, "stacked-context", "settings.json");
@@ -201,16 +201,20 @@ describe("stacked-context command", () => {
 
     const messages = await run(command, "status", ctx);
     const combined = messages.join("\n");
-    assert.match(combined, /instructions\.maxFileBytes: 16384 \[Global\]/);
-    assert.match(combined, /Default/);
-    assert.match(combined, /STACKED_CONTEXT_MISSING/);
+    assert.match(combined, /Adapters: claude \(1 declared\)/);
+    assert.match(combined, /Resources: skills on; instructions on; rules on/);
+    assert.ok(!combined.includes("16384"), "status does not print effective budget values");
+    assert.ok(
+      !combined.includes("${STACKED_CONTEXT_MISSING}/.claude"),
+      "status does not print the raw adapter expression",
+    );
     assert.ok(
       !combined.includes("hunter2-secret-value"),
       "unrelated environment values are absent",
     );
   });
 
-  it("shows untrusted project settings as ignored", async () => {
+  it("shows an untrusted project as ignored", async () => {
     const fixture = await createFixture();
     const projectSettings = path.join(fixture.cwd, ".pi", "stacked-context", "settings.json");
     await mkdir(path.dirname(projectSettings), { recursive: true });
@@ -220,7 +224,7 @@ describe("stacked-context command", () => {
 
     const messages = await run(command, "status", ctx);
     const combined = messages.join("\n");
-    assert.match(combined, /Ignored because project is untrusted/);
+    assert.match(combined, /Project trust: untrusted/);
     assert.ok(
       !combined.includes("settings-malformed-json"),
       "an untrusted project settings file is never read",
