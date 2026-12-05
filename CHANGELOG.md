@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.1.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v2.0.0...pi-stacked-context-v2.1.0) (2026-12-05)
+
+
+### Features
+
+* make status a compact operational summary ([afe2942](https://github.com/zhang-stephen/pi-stacked-context/commit/afe2942d2f22173eec273104bb37b7e62e7cfe73))
+
+
+### Bug Fixes
+
+* coalesce changed diagnostics into one notification ([ca1904a](https://github.com/zhang-stephen/pi-stacked-context/commit/ca1904a3b1de18531b17e53962e415da1ec5c3e8))
+* emit one rule diagnostic summary per multi-scope event ([d7ef38c](https://github.com/zhang-stephen/pi-stacked-context/commit/d7ef38c25d50efe3d27fa4f3308c7ef5d151b43b))
+* keep skill diagnostics and bounded adapter names in status and explain ([eece0cd](https://github.com/zhang-stephen/pi-stacked-context/commit/eece0cdfab6273e7107bc3d5189bb2fca93170ff))
+
 ## [2.0.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.3.1...pi-stacked-context-v2.0.0) (2026-12-05)
 
 
