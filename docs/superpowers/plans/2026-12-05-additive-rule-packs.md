@@ -1,6 +1,6 @@
 ---
 title: Additive Rule Packs
-status: in-progress
+status: done
 progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
@@ -123,17 +123,17 @@ git add src tests README.md docs/superpowers/plans docs/superpowers/STATUS.md
 git commit -m "feat: add additive rule packs"
 ```
 
-- [ ] **Step 9: Push and validate the release-please PR**
+- [x] **Step 9: Push and validate the release-please PR**
 
 Run the Task 1 Step 9 commands.
-Expected: only the rules milestone, expected informational version `0.3.0`, passing exact-SHA CI, and a successful pre-merge master race check.
+Expected: only the rules milestone, release-please version `1.2.0`, passing exact-SHA CI, and a successful pre-merge master race check.
 
-- [ ] **Step 10: Rebase-merge, watch publication, and verify**
+- [x] **Step 10: Rebase-merge, watch publication, and verify**
 
 Run the Task 1 Step 10 commands with current identifiers.
 Expected: tag, GitHub Release, publish run, and official npm version all agree.
 
-- [ ] **Step 11: Record release evidence**
+- [x] **Step 11: Record release evidence**
 
 Fill the parent Release Log row 3 and mark Steps 9-11 complete.
 Set this milestone plan to `done` and move its STATUS entry from Active to Done.
