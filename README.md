@@ -240,6 +240,11 @@ The extension defines exactly three commands under one `stacked-context` command
 | `/stacked-context status` | Print a compact operational summary of workspace, trust, enablement, source counts, and diagnostics |
 | `/stacked-context explain <path>` | Explain Agent Skills and adapter channels, instructions, rules, and diagnostics for one path |
 
+Native argument completion covers the three supported subcommands.
+Typing `/stacked-context s` offers `settings` and `status`, and accepting `explain` leaves a trailing space so the path can follow.
+Completion is registered with `getArgumentCompletions` on the command itself, so no global autocomplete provider is installed.
+The extension completes subcommands only; it does not run a second filesystem completion engine, so type the `explain` path yourself.
+
 There is no extension reload command.
 `/stacked-context reload` is rejected with guidance to use Pi's native `/reload` command instead.
 
@@ -406,6 +411,9 @@ It also clears cached instruction snapshots and their visible bookkeeping, and p
 Active rule scopes are re-read with stable references, and their pointers are reconciled against the rebuilt transcript.
 Diagnostics history also starts a new generation without resetting unrelated session state.
 There is no extension reload command and no filesystem watcher; every discovery pass recomputes its result, so added directories appear and removed directories disappear after reload.
+The extension does not reload itself after a settings save.
+Pi's `ctx.reload()` replaces every extension, skill, prompt, theme, and context file, and Pi exposes no scoped reload.
+Skills can only change through native `resources_discover`, so refreshing instructions and rules alone would leave skills inconsistent; the save notice therefore keeps pointing at native `/reload`.
 
 ## Diagnostics
 
@@ -432,6 +440,7 @@ Warnings and errors raised while handling a tool result are summarized to the us
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
+| Subcommand argument completion for `/stacked-context` | Local draft awaiting operator `pi -e` acceptance; not published |
 | Settings dialog and provenance display | Released in the `1.3.0` milestone |
 | Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
 | Compact status, notification grouping, and silent normal absence | Released in the `2.1.0` milestone |
