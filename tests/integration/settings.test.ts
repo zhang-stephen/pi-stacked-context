@@ -15,6 +15,7 @@ import {
   applySettingsLayer,
   createStackedContextSettingsAdapter,
   createStackedContextSettingsSchema,
+  type GlobalAdapterBaseline,
   flattenSettingsLayer,
   openStackedContextSettings,
   readGlobalAdapters,
@@ -566,5 +567,39 @@ describe("project adapter inheritance", () => {
         }),
       /project|trusted/i,
     );
+  });
+});
+
+describe("shared adapter baseline", () => {
+  it("refreshes the inherited baseline after a global adapter save", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: { adapters: { dsh: { global: "~/.dsh" } } },
+    });
+    const baseline: GlobalAdapterBaseline = {
+      current: await readGlobalAdapters({ cwd: fixture.cwd }),
+    };
+    const schema = createStackedContextSettingsSchema({
+      globalAdapters: () => baseline.current,
+    });
+    const store = createSettingsStore(schema, {
+      adapter: createStackedContextSettingsAdapter({
+        cwd: fixture.cwd,
+        schema,
+        baseline,
+      }),
+      cwd: fixture.cwd,
+    });
+
+    const loaded = await store.load({ trustedProject: true });
+    assert.deepEqual(baseline.current, { dsh: { global: "~/.dsh" } });
+
+    await store.save(
+      { ...loaded.effective, "skills.adapters": { dsh: { global: "~/elsewhere" } } },
+      { scope: "global" },
+    );
+
+    assert.deepEqual(baseline.current, { dsh: { global: "~/elsewhere" } });
   });
 });

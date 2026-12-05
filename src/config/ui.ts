@@ -51,7 +51,7 @@ function budgetField(tab: string, label: string, defaultValue: number) {
  * subroute edits the whole map, while the field itself keeps the library's
  * validation, provenance, scope locking, and atomic persistence.
  */
-function adapterField(tab: string, globalAdapters: AdapterMap): FieldMap {
+function adapterField(tab: string, globalAdapters: () => AdapterMap): FieldMap {
   return {
     [ADAPTERS_FIELD]: field.custom<AdapterMap>({
       tab,
@@ -65,7 +65,7 @@ function adapterField(tab: string, globalAdapters: AdapterMap): FieldMap {
       openSubroute: (params) =>
         createAdapterEditorRoute({
           value: cloneAdapterMap(params.value),
-          baseline: globalAdapters,
+          baseline: globalAdapters(),
           scope: params.scope,
           theme: params.theme as SelectRouteOptions["theme"],
           keybindings: params.keybindings as SelectRouteOptions["keybindings"],
@@ -79,7 +79,7 @@ function adapterField(tab: string, globalAdapters: AdapterMap): FieldMap {
   };
 }
 
-function createBaseFields(globalAdapters: AdapterMap): FieldMap {
+function createBaseFields(globalAdapters: () => AdapterMap): FieldMap {
   return {
     "skills.enabled": field.boolean({
       tab: "resources",
@@ -154,16 +154,25 @@ function createBaseFields(globalAdapters: AdapterMap): FieldMap {
   };
 }
 
-/** Options for the dialog schema. The global adapter map is the Project baseline. */
+/**
+ * Mutable holder for the inherited global adapter map. The bridge refreshes it
+ * on every global layer read, so the Project editor restores current values even
+ * after a Global save in the same dialog session.
+ */
+export interface GlobalAdapterBaseline {
+  current: AdapterMap;
+}
+
+/** Options for the dialog schema. The getter supplies the Project inheritance baseline. */
 export interface StackedContextSettingsSchemaOptions {
-  readonly globalAdapters?: AdapterMap;
+  readonly globalAdapters?: () => AdapterMap;
 }
 
 /** Settings schema shared by the dialog and the read/write path. */
 export function createStackedContextSettingsSchema(
   options: StackedContextSettingsSchemaOptions = {},
 ): SettingsSchema<FieldMap> {
-  const globalAdapters = options.globalAdapters ?? {};
+  const globalAdapters = options.globalAdapters ?? (() => ({}));
   return defineSettings({
     id: "stacked-context",
     title: "Stacked Context",
@@ -315,6 +324,7 @@ export function createStackedContextSettingsAdapter(options: {
   readonly cwd: string;
   readonly agentDir?: string;
   readonly schema?: SettingsSchema<FieldMap>;
+  readonly baseline?: GlobalAdapterBaseline;
 }): StorageAdapter {
   const agentDir = options.agentDir ?? resolveDefaultAgentDir();
   const schema = options.schema ?? stackedContextSettingsSchema;
@@ -324,14 +334,23 @@ export function createStackedContextSettingsAdapter(options: {
   });
   const lastLayer = new Map<SettingsScope, Record<string, unknown> | null>();
 
-  async function readNestedLayer(scope: SettingsScope): Promise<Record<string, unknown> | null> {
-    const result = await jsonAdapter.readLayer(scope);
-    return isPlainRecord(result.data) ? stripSecretKeys(result.data).cleaned : null;
-  }
-
   function adapterLayer(layer: Record<string, unknown> | null): AdapterMap | undefined {
     const value = layer === null ? undefined : readNested(layer, ADAPTERS_FIELD);
     return isPlainRecord(value) ? cloneAdapterMap(value) : undefined;
+  }
+
+  function rememberGlobal(layer: Record<string, unknown> | null): AdapterMap {
+    const adapters = adapterLayer(layer) ?? {};
+    if (options.baseline !== undefined) {
+      options.baseline.current = adapters;
+    }
+    return adapters;
+  }
+
+  async function readGlobalLayer(): Promise<AdapterMap> {
+    const result = await jsonAdapter.readLayer("global");
+    const layer = isPlainRecord(result.data) ? stripSecretKeys(result.data).cleaned : null;
+    return rememberGlobal(layer);
   }
 
   return {
@@ -342,11 +361,13 @@ export function createStackedContextSettingsAdapter(options: {
       const result = await jsonAdapter.readLayer(scope);
       const nested = isPlainRecord(result.data) ? stripSecretKeys(result.data).cleaned : null;
       lastLayer.set(scope, nested);
+      if (scope === "global") {
+        rememberGlobal(nested);
+      }
       const flat = flattenSettingsLayer(nested, schema);
       const projectAdapters = scope === "project" ? adapterLayer(nested) : undefined;
       if (flat !== null && projectAdapters !== undefined) {
-        const inherited = adapterLayer(await readNestedLayer("global")) ?? {};
-        flat[ADAPTERS_FIELD] = mergeAdapterMaps(inherited, projectAdapters);
+        flat[ADAPTERS_FIELD] = mergeAdapterMaps(await readGlobalLayer(), projectAdapters);
       }
       return { data: flat, hash: result.hash, exists: result.exists };
     },
@@ -355,8 +376,7 @@ export function createStackedContextSettingsAdapter(options: {
       const payload: Record<string, unknown> = { ...data };
       const adapters = scope === "project" ? data[ADAPTERS_FIELD] : undefined;
       if (isPlainRecord(adapters)) {
-        const inherited = adapterLayer(await readNestedLayer("global")) ?? {};
-        const delta = adapterMapDelta(cloneAdapterMap(adapters), inherited);
+        const delta = adapterMapDelta(cloneAdapterMap(adapters), await readGlobalLayer());
         if (Object.keys(delta).length === 0) {
           delete payload[ADAPTERS_FIELD];
         } else {
@@ -408,12 +428,13 @@ export type StackedContextSettingsOpener = (
  * introduced.
  */
 export const openStackedContextSettings: StackedContextSettingsOpener = async (ctx, options) => {
-  const schema = createStackedContextSettingsSchema({
-    globalAdapters: await readGlobalAdapters({ cwd: options.cwd }),
-  });
+  const baseline: GlobalAdapterBaseline = {
+    current: await readGlobalAdapters({ cwd: options.cwd }),
+  };
+  const schema = createStackedContextSettingsSchema({ globalAdapters: () => baseline.current });
   const result = await openSettingsDialog(ctx, {
     schema,
-    adapter: createStackedContextSettingsAdapter({ cwd: options.cwd, schema }),
+    adapter: createStackedContextSettingsAdapter({ cwd: options.cwd, schema, baseline }),
     cwd: options.cwd,
     trustedProject: options.trustedProject,
   });
