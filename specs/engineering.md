@@ -329,6 +329,8 @@ An authorized release follows this flow:
 
 No npm token is stored in the repository. The npm package's trusted publisher must authorize `zhang-stephen/pi-stacked-context` and `.github/workflows/release.yml`. Missing first-package setup or publisher permission is a release blocker to report, not a reason to switch to an ad-hoc token.
 
+A single explicitly authorized bootstrap exception is permitted for `pi-stacked-context@0.0.0`: publish the minimal placeholder to `https://registry.npmjs.org` to reserve the package name and enable Trusted Publisher setup. This exception creates no tag, leaves the release-please manifest at `0.0.0`, uses `--no-provenance` outside supported CI, and is never repeated for later versions.
+
 A release still requires a clean working tree, fresh checks, matching specs/README, intended package contents, and no credentials or local settings. Do not create accounts, broaden permissions, rotate credentials, or bypass branch protection.
 
 ## 16. Explicitly rejected engineering choices
