@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.0.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.3.1...pi-stacked-context-v2.0.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* 2.0.0 removes every implicit harness adapter and the adapter project channel. Declare the sources you need under skills.adapters.<name> with global and local values, replace project with local, rename any adapter called agents, and remove ui.showStatus settings. The standard ~/.agents and **/.agents sources move to skills.agentSkills.global and skills.agentSkills.local, both enabled by default. Existing settings files are not rewritten; run native /reload after editing.
+
+### Features
+
+* add standard Agent Skills source switches ([129ea8c](https://github.com/zhang-stephen/pi-stacked-context/commit/129ea8c70d77c2c0a8202285231c17ad521c08ee))
+* remove implicit adapters and legacy source fields ([8c49dda](https://github.com/zhang-stephen/pi-stacked-context/commit/8c49dda2f24331732fe9a3685918d788c65af3d8))
+* rename adapter project channel to local ([91d85a2](https://github.com/zhang-stephen/pi-stacked-context/commit/91d85a274b966a7777c88e1140680a271942c8ac))
+
+
+### Bug Fixes
+
+* reject unsafe adapter names in settings fields ([af52171](https://github.com/zhang-stephen/pi-stacked-context/commit/af52171d7b8bd1727d358eb6d72b0c651b7775fb))
+
 ## [1.3.1](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.3.0...pi-stacked-context-v1.3.1) (2026-12-05)
 
 
