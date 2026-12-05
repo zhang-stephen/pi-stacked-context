@@ -10,6 +10,10 @@ permissions:
 
 jobs:
   check:
+    # Release-please pull requests are created with the default GITHUB_TOKEN, so their
+    # workflow runs wait for approval and expire as failed. The exact-milestone push run
+    # is the gate; see docs/superpowers/specs/2026-12-05-engineering.md step 3.
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-please--branches--master--components--pi-stacked-context')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
