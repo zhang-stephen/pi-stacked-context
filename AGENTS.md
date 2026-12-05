@@ -80,4 +80,4 @@ Do not push or merge a release PR unless the operator explicitly requests it. Pa
 
 An authorized release PR merge triggers `.github/workflows/release.yml`, which publishes through npm Trusted Publishing (OIDC) after fresh checks and a package dry-run. Tags use `pi-stacked-context-vX.Y.Z`. No npm token is used. Never expose secrets or bypass account, publisher, permission, or branch-protection blockers.
 
-The only manual-publish exception is the operator-authorized `0.0.0` placeholder used to reserve the npm name and enable Trusted Publisher setup. It creates no tag and leaves the release-please manifest unchanged.
+The only manual-publish exception was the operator-authorized `0.0.0-stage` registry-only stub used to reserve the npm name and enable Trusted Publisher setup. It contains only a stub `package.json` and README, creates no tag, and leaves the release-please manifest unchanged. The repository's no-op `0.0.0` source package was not manually published.
