@@ -21,7 +21,7 @@ Ship the breaking `2.0.0` source model with standard Agent Skills switches, decl
 - [x] Replace built-in adapter settings with Agent Skills booleans and flat fields for declared adapters only; remove `showStatus` everywhere.
 - [x] Rewrite README defaults and add concrete filling and migration examples for switches, adapters, paths, environment fallbacks, null/empty values, local globs, and `/reload`.
 - [x] Run focused tests green after each TDD cycle, then fresh full verification and both zero-vulnerability audits.
-- [x] Commit as `feat!: separate Agent Skills sources from adapters` with a BREAKING CHANGE footer and updated plan/STATUS state.
+- [x] Commit the milestone as focused Conventional Commits ending with `feat!: remove implicit adapters and legacy source fields` and a detailed BREAKING CHANGE migration footer, with updated plan/STATUS state.
 
 ## Controller Review and Release
 

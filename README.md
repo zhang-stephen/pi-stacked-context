@@ -1,11 +1,11 @@
 # pi-stacked-context
 
-`pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses and adds directory-scoped instructions and additive rule packs.
+`pi-stacked-context` is a Pi extension that discovers standard Agent Skills directories and user-declared harness adapters, and adds directory-scoped instructions and additive rule packs.
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
-**Milestone status.** All four functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
-The settings dialog, three operational commands, diagnostics, and hardening are released in `1.3.0`.
+**Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
 The npm registry's `latest` tag serves `1.3.0`.
+The Agent Skills source-model amendment is implemented on `master` and awaits its breaking `2.0.0` release.
 
 ## Install
 
@@ -20,8 +20,9 @@ Startup and the native `/reload` command both run a fresh discovery pass, so no 
 
 ## What skills discovery does
 
-- Discovers existing harness directories instead of copying, converting, or synchronizing skills.
+- Discovers the standard Agent Skills directories and explicitly declared harness adapters instead of copying, converting, or synchronizing skills.
 - Returns native physical paths as Pi `skillPaths` through the `resources_discover` event.
+- Keeps standard Agent Skills candidates and adapter candidates as separate provenance identities while deduplicating them by physical path.
 - Never reads `SKILL.md`, skill frontmatter, hooks, or bundled scripts.
 - Deduplicates candidates by physical path, so one directory is never submitted twice.
 - Sorts results deterministically for reproducible output; that order is not skill-name precedence.
@@ -125,21 +126,85 @@ Scope labels are soft model guidance.
 The extension never detects semantic conflicts, ranks sources, or declares that a deeper scope overrides a broader one.
 Rule files are text and are never executed; recursive discovery does not follow directory symlinks and skips sources that resolve outside the workspace.
 
-## Zero configuration
+## Default configuration
 
-With no settings files the extension uses four built-in adapters.
+With no settings files the extension discovers only the standard Agent Skills conventions:
 
-| Adapter | Global directory | Project pattern |
+| Setting | Default | Discovered directories |
 | --- | --- | --- |
-| `agents` | `$HOME/.agents` | `**/.agents` |
-| `claude` | `$HOME/.claude` | `**/.claude` |
-| `opencode` | `$HOME/.config/opencode` | `**/.opencode` |
-| `dsh` | `${DSH_HOME:-~/.dsh}` | `**/.dsh` |
+| `skills.agentSkills.global` | `true` | `~/.agents/skills` |
+| `skills.agentSkills.local` | `true` | Every `.agents/skills` below the workspace root |
+
+```json
+{
+  "version": 1,
+  "skills": {
+    "enabled": true,
+    "agentSkills": { "global": true, "local": true },
+    "adapters": {}
+  },
+  "ui": { "showWarnings": true }
+}
+```
+
+No Claude Code, OpenCode, DSH, or other harness adapter exists until you declare it.
+The extension does not query a harness, reinterpret its configuration, provide fallback directories, or compensate for a harness that behaves differently.
+
+Both standard settings are booleans and accept no custom path or pattern.
+A trusted project may disable a channel, but a project can never re-enable a channel the global layer disabled.
+
+## Declaring adapters
+
+`skills.adapters` maps a user-chosen name to `global` and `local` channels:
+
+| Channel | Meaning | Value rules |
+| --- | --- | --- |
+| `global` | One user-level directory | Native absolute path, `~`, `$NAME`, `${NAME}`, or `${NAME:-default}`; expansion never invokes a shell |
+| `local` | Workspace-root glob patterns | Anchored at the workspace root; no home or environment expansion |
 
 Every resolved or matched directory receives exactly one `skills` child unless its basename is already `skills`.
-`.claude` and `.claude/skills` are therefore both accepted, and `skills/skills` is never produced.
-Global values accept `$NAME`, `${NAME}`, `${NAME:-default}`, and `~` expansion without invoking a shell.
-Project patterns are workspace-root globs and are never resolved relative to `~/.pi/agent`.
+`.dsh` and `.dsh/skills` are therefore both accepted, and `skills/skills` is never produced.
+
+The first adapter is added by editing the JSON settings file; the settings dialog edits only adapters that are already declared.
+These examples are not defaults:
+
+```json
+{
+  "skills": {
+    "adapters": {
+      "dsh": { "global": "${DSH_HOME:-~/.dsh}", "local": "**/.dsh" },
+      "claude": { "global": "${CLAUDE_CONFIG_DIR:-~/.claude}", "local": "**/.claude" },
+      "opencode": { "global": "${OPENCODE_CONFIG_DIR:-~/.config/opencode}", "local": "**/.opencode" },
+      "custom": { "global": "D:/shared/agent-config", "local": "**/.custom-skills" }
+    }
+  }
+}
+```
+
+A `global` value may name an environment variable with a fallback, a bare `$NAME` or `${NAME}`, a native absolute path, `~`, or a combination such as `${MY_AGENTS:-~/shared/agents}`.
+An unset or empty variable uses the supplied default.
+No shell is invoked and no harness configuration is read.
+
+A `local` value is a workspace-root glob such as `.claude`, `**/.claude`, or `packages/*/.claude`.
+Absolute, drive, UNC, home-shorthand, parent-escaping, negated, and wildcard-only patterns are rejected.
+
+### Null, empty, whitespace, and omitted values
+
+- An omitted channel inherits from the next lower configuration layer.
+  Because the default adapter map is empty, an adapter that is not declared anywhere produces no candidates.
+- `null` on an adapter object disables both of its channels: `"dsh": null`.
+- `null`, `""`, or a whitespace-only string on one channel disables only that channel.
+- An explicitly disabled channel overrides an inherited value.
+- Adapter names must be safe object keys and must not be `agents` or `agentSkills`.
+  `agents` is reserved for the standard `skills.agentSkills` switches, and `agentSkills` names the switch section itself.
+- The 1.x `project` channel is no longer accepted; use `local`.
+  A `project` field produces a field-specific configuration error.
+
+### Migration from 1.x
+
+Version 1.x shipped implicit `agents`, `claude`, `opencode`, and `dsh` adapters; version 2.0.0 removes them and never rewrites a settings file.
+The old `agents` source is now the standard `skills.agentSkills` switch pair, so it needs no declaration.
+To keep any other source, declare it explicitly with `global` or `local` channels, remove every `project` field, then run native `/reload`.
 
 ## Workspace roots
 
@@ -151,13 +216,13 @@ Project patterns are evaluated from the nearest workspace marker, not from the c
 - Patterns identify a marker basename; absolute paths, separators, `..`, and wildcard-only patterns such as `*`, `**`, or `?*` are rejected.
 - Rule discovery uses the same root, so nothing above it is imported.
 
-With root `repo` and cwd `repo/A/B`, `.claude` matches only `repo/.claude` while `**/.claude` matches `.claude` at every depth below `repo`.
+With root `repo` and cwd `repo/A/B`, a declared `local: ".claude"` matches only `repo/.claude` while `local: "**/.claude"` matches `.claude` at every depth below `repo`.
 
 ## Ignores
 
 Project scans always skip `.git`, `node_modules`, `dist`, `build`, `out`, `target`, `coverage`, `.next`, and `.turbo`.
 `discovery.additionalIgnorePaths` appends workspace-relative directory patterns for generated or vendor trees, and it cannot remove a built-in ignore.
-Ignore and adapter patterns must contain literal path text and must not start with `!`, so a wildcard-only or negated entry cannot prune the whole scan.
+Ignore patterns and local adapter globs must contain literal path text and must not start with `!`, so a wildcard-only or negated entry cannot prune the whole scan.
 Directory symlinks are never followed during project scans, so recursive cycles cannot hang discovery and project candidates that resolve outside the workspace are skipped.
 Rule scans skip the same built-in directory names at any depth and never follow directory symlinks.
 Explicit user-level global directories may resolve through symlinks.
@@ -178,8 +243,10 @@ There is no extension reload command.
 ### Settings editor
 
 Settings editing, provenance display, and persistence are delegated to `pi-extension-settings-tui`.
-The dialog edits the four built-in adapters, feature switches, budgets, root markers, ignore patterns, and user-level UI settings.
-Additional adapter names are read from `settings.json` and preserved when the dialog saves; edit those names in the JSON file.
+The Resources tab exposes the two Agent Skills switches and one `global` / `local` field pair for each adapter that is already declared in a readable settings layer, plus feature switches and budgets.
+No adapter field appears by default.
+The first adapter is added with JSON; the dialog preserves undeclared adapter names when it saves.
+The dialog also edits root markers, ignore patterns, and the user-level warning setting.
 
 - Global settings are available in every project.
 - Project settings are editable only when the project is trusted; an untrusted project shows Project scope as locked.
@@ -196,7 +263,7 @@ It reports:
 - Session cwd, project trust, workspace root, and matched root marker.
 - Global and project settings paths, including a project path that is known but ignored because the project is untrusted.
 - Every effective value with provenance: `Default`, `Global`, `Project`, `Disabled by global policy`, `Clamped by budget policy`, or `Ignored because project is untrusted`.
-- Adapter raw and effective `global`/`project` values, including disabled channels.
+- Standard Agent Skills channel state, plus declared adapter raw and effective `global`/`local` values, including disabled channels.
 - Final skill roots, scan duration, and discovery diagnostics.
 - Known instruction snapshots with scope, content hash, byte size, revision, and visible or pruned state, plus the visible byte total and current generation.
 - Active rule scopes with scope reference, content hash, byte size, source count, revision, and pointer state.
@@ -239,24 +306,26 @@ Examples:
   },
   "skills": {
     "enabled": true,
+    "agentSkills": { "global": true, "local": true },
     "adapters": {
-      "claude": { "global": null, "project": "packages/**/.claude" },
-      "company": { "global": "$HOME/.company", "project": "**/.company" }
+      "claude": { "global": null, "local": "packages/**/.claude" },
+      "company": { "global": "$HOME/.company", "local": "**/.company" }
     }
   },
   "instructions": { "enabled": true, "maxFileBytes": 32768, "maxInjectionBytes": 65536, "maxVisibleBytes": 65536 },
   "rules": { "enabled": true, "maxBundleBytes": 65536 },
-  "ui": { "showStatus": true, "showWarnings": true }
+  "ui": { "showWarnings": true }
 }
 ```
 
 Merging rules:
 
 - Adapter fields are independent: an absent field inherits, `null` or a blank string disables that channel, and a non-empty string overrides.
+- `skills.agentSkills.global` and `skills.agentSkills.local` are booleans with feature-switch consent: a project can disable a channel but never re-enable a globally disabled one.
 - Feature switches use `global && project`, so a project can disable a feature but never re-enable a globally disabled one.
 - Budgets select the smallest configured value; every budget is an integer from 1 through 1048576 bytes.
 - `discovery.rootPatterns` replaces the list atomically, while `discovery.additionalIgnorePaths` appends.
-- `ui` settings are global-only.
+- `ui.showWarnings` is global-only.
 - An unsupported `version`, an unknown field, or an invalid field type is reported per field without discarding unrelated valid settings.
 - Persistence is delegated to `pi-extension-settings-tui`, which owns atomic writes, size limits, and symlink refusal.
 
@@ -289,6 +358,7 @@ Warnings and errors raised while handling a tool result are also shown to the us
 | --- | --- |
 | Configured skill discovery (`resources_discover` / `skillPaths`) | Released in the `1.0.0` milestone |
 | Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
+| Agent Skills sources and declared-only adapters | Implemented for the `2.0.0` milestone; release pending |
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
@@ -320,7 +390,9 @@ No extension depends on another extension being installed.
 | Settings file rejected | The library refuses symlinked paths, files above 64 KiB, and conflicting concurrent edits |
 | `explain` reports no candidates | The target is outside the session cwd, or no instruction file exists in the extension-managed range |
 | A rule body is summarized away | Call `stacked_context_rules` again with the unchanged Scope-Ref |
-| Skill roots are missing | Check `/stacked-context status` for missing variables, unreadable directories, or outside-workspace candidates |
+| Skill roots are missing | Check `/stacked-context status` for missing variables, unreadable directories, outside-workspace candidates, or an adapter that was never declared |
+| A `project` adapter field is rejected | Replace it with `local`; version 2.0.0 has no compatibility reader |
+| A custom adapter has no settings field | Declare its name in `settings.json` first; the dialog adds fields only for declared adapters |
 
 ## Known unexecuted checks
 
@@ -334,7 +406,8 @@ No extension depends on another extension being installed.
 - Project patterns, root markers, and ignore patterns reject absolute, drive, UNC, parent-escape, wildcard-only, and negated forms.
 - Discovery uses `path.relative()` containment, never string prefixes, and never follows directory symlinks into a recursive cycle.
 - Skill files, instruction files, and rule files are never executed; frontmatter is not evaluated.
-- Rule files that resolve outside the workspace are skipped, and project settings cannot raise global budgets or override user-level UI settings.
+- Rule files that resolve outside the workspace are skipped, and project settings cannot raise global budgets or override the user-level warning setting.
+- Adapter declarations affect skill discovery only; they never change `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`, or rule-pack discovery.
 
 ## Development
 
