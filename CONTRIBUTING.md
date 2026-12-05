@@ -1,0 +1,76 @@
+# Contributing to pi-stacked-context
+
+Thank you for contributing. This project intentionally keeps a small implementation on top of Node and Pi rather than recreating harness behavior.
+
+## Prerequisites
+
+- Node.js 22.19 or newer.
+- npm.
+- Pi 1.8 or newer for local extension testing.
+
+## Read the specifications
+
+Start with the specification for the area you are changing:
+
+| Area | Specification |
+| --- | --- |
+| Skill directory discovery | `specs/skills.md` |
+| AGENTS/CLAUDE instructions | `specs/instructions.md` |
+| Additive rule packs | `specs/rules.md` |
+| Settings, adapters, roots, budgets | `specs/configuration.md` |
+| Runtime, style, testing, release | `specs/engineering.md` |
+
+Update the relevant specification whenever behavior changes.
+
+## Development workflow
+
+After the package is bootstrapped:
+
+```bash
+npm ci
+npm run check
+```
+
+Individual checks are:
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+```
+
+Format fixes and lint fixes are separate from behavioral changes where practical.
+
+Use real temporary directories for discovery tests. Test both success and boundary behavior: missing files, unreadable paths, deep nesting, siblings, trust rejection, pruning, compaction, and Windows path forms.
+
+## Dependency changes
+
+Prefer Node and Pi APIs first, then maintained npm packages. Explain every new runtime dependency in the commit or pull request. Do not rely on transitive dependencies or other installed extensions.
+
+## Commits
+
+Use focused English Conventional Commits, for example:
+
+```text
+feat: discover nested claude skill roots
+fix: restore pruned instruction snapshots
+docs: clarify project adapter patterns
+test: cover windows skill paths
+```
+
+Do not commit local settings, credentials, logs, `node_modules`, coverage, `.pi/tasks`, or npm tarballs.
+
+## Pull requests
+
+Describe:
+
+- The behavioral purpose.
+- Relevant spec sections.
+- Tests run with their actual results.
+- Platform-specific coverage or limitations.
+- New dependencies and why they are needed.
+
+## Releases
+
+Releases are explicit operator-authorized actions, not an automatic consequence of a passing build. Version, tag, GitHub release, npm package contents, documentation, and fresh checks must agree.
