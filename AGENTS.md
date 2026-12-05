@@ -74,6 +74,8 @@ Run `git diff --check` before committing documentation or code.
 
 Use focused English Conventional Commits. Keep credentials, `.pi/tasks`, logs, coverage, `node_modules`, and package tarballs out of Git.
 
-Do not push, tag, create a GitHub release, or publish to npm unless the operator explicitly requests it. Passing checks alone is not release authorization.
+The project is MIT licensed. Release-please owns version bumps, `CHANGELOG.md`, release PRs, tags, and GitHub releases. Never edit the package version or changelog manually, create release tags by hand, or run routine `npm publish` yourself.
 
-For an authorized release, require a clean tree, fresh checks, reviewed `npm pack --dry-run`, consistent version/tag, and existing credentials. Never expose secrets or bypass account, permission, or branch-protection blockers.
+Do not push or merge a release PR unless the operator explicitly requests it. Passing checks alone is not release authorization.
+
+An authorized release PR merge triggers `.github/workflows/release.yml`, which publishes through npm Trusted Publishing (OIDC) after fresh checks and a package dry-run. Tags use `pi-stacked-context-vX.Y.Z`. No npm token is used. Never expose secrets or bypass account, publisher, permission, or branch-protection blockers.

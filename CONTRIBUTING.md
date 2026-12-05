@@ -73,4 +73,8 @@ Describe:
 
 ## Releases
 
-Releases are explicit operator-authorized actions, not an automatic consequence of a passing build. Version, tag, GitHub release, npm package contents, documentation, and fresh checks must agree.
+The project is MIT licensed.
+
+Release-please turns Conventional Commits into release PRs and owns package versions and `CHANGELOG.md`; never edit either manually. An operator-authorized release PR merge creates the `pi-stacked-context-vX.Y.Z` tag and GitHub release, then `.github/workflows/release.yml` runs fresh checks and publishes to npm with Trusted Publishing (OIDC).
+
+Do not create tags or run routine `npm publish` manually. Releases remain explicit operator-authorized actions, not an automatic consequence of a passing build.

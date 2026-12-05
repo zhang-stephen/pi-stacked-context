@@ -24,6 +24,7 @@ Behavioral requirements remain owned by the resource specifications:
 - Package manager: npm with a committed `package-lock.json`.
 - Extension entry: `src/index.ts` with the default export required by Pi.
 - Keywords: include `pi-package` and `pi-extension`.
+- License: MIT; see the root `LICENSE` file.
 - Package access: public when release is explicitly requested.
 
 Pi already executes TypeScript extensions through jiti. V1 ships readable TypeScript source and does not add a transpiler or bundler merely to produce another JavaScript copy.
@@ -293,32 +294,42 @@ Code comments and README examples must not contradict accepted specs. If impleme
 
 Contributor-facing instructions live in `AGENTS.md` and `CONTRIBUTING.md`; detailed rationale remains in specs rather than being duplicated everywhere.
 
-## 14. CI expectations
+## 14. Continuous integration
 
-GitHub Actions should eventually run on pull requests and trunk:
+`.github/workflows/ci.yml` runs on pull requests and pushes to `master`.
+
+The matrix covers Node 22 and 24 on Ubuntu and Windows. Each job runs:
 
 1. `npm ci`
-2. Format/lint/typecheck
-3. Tests on Ubuntu and Windows
-4. Package dry-run on release-bound changes
+2. `npm run check`
 
-CI configuration is implementation work and is not created by this specification alone.
+The aggregate check includes format, lint, typecheck, and tests. Release publication additionally performs a package dry-run.
 
-## 15. Release gates
+## 15. Release automation and gates
 
-Use Semantic Versioning and tags `vX.Y.Z`.
+Use Semantic Versioning. Release-please owns package versions, `CHANGELOG.md`, release PRs, tags, and GitHub releases.
 
-A release requires an explicit operator request and:
+Configuration lives in:
 
-- Clean working tree.
-- All required checks passing.
-- Specs and README matching implemented behavior.
-- Successful package dry-run with only intended files.
-- No credentials or local settings in the package.
-- Existing GitHub/npm credentials verified without printing them.
-- Version, tag, GitHub release, and npm version consistent.
+- `release-please-config.json`
+- `.release-please-manifest.json`
+- `.github/workflows/release.yml`
 
-Do not create accounts, broaden repository permissions, rotate credentials, or bypass branch protection to achieve an autonomous release. Report the precise blocker instead.
+The initial manifest version is `0.0.0`; with `bump-minor-pre-major`, the first feature release becomes `0.1.0`. Tags use `pi-stacked-context-vX.Y.Z`, matching the reference repository's component-prefixed format.
+
+Never manually edit the package version or changelog, run `npm version`, create release tags, or run `npm publish` for routine releases.
+
+An authorized release follows this flow:
+
+1. Conventional Commits on `master` cause release-please to open or update a release PR.
+2. The operator reviews the release PR and explicitly authorizes its merge.
+3. Merging creates the component-prefixed tag and GitHub release.
+4. The publish job checks out that tag and runs `npm ci`, `npm run check`, and `npm pack --dry-run`.
+5. npm publication uses Trusted Publishing with GitHub OIDC and `--provenance --access public`.
+
+No npm token is stored in the repository. The npm package's trusted publisher must authorize `zhang-stephen/pi-stacked-context` and `.github/workflows/release.yml`. Missing first-package setup or publisher permission is a release blocker to report, not a reason to switch to an ad-hoc token.
+
+A release still requires a clean working tree, fresh checks, matching specs/README, intended package contents, and no credentials or local settings. Do not create accounts, broaden permissions, rotate credentials, or bypass branch protection.
 
 ## 16. Explicitly rejected engineering choices
 
@@ -329,3 +340,5 @@ Do not create accounts, broaden repository permissions, rotate credentials, or b
 - Mocking away all real cross-platform filesystem behavior.
 - Claiming success from stale or unobserved test output.
 - Publishing automatically merely because checks pass.
+- Manual version bumps, changelog edits, tags, or routine npm publication outside release-please.
+- Long-lived npm tokens instead of GitHub OIDC Trusted Publishing.
