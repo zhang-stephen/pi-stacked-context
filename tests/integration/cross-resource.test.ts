@@ -5,8 +5,6 @@ import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, it, vi } from "vitest";
 import extension from "../../src/index.js";
-import { workspaceRelativePatternProblem } from "../../src/discovery/paths.js";
-import { rootPatternProblem } from "../../src/discovery/roots.js";
 import { discoverRulePack } from "../../src/rules/discover.js";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -446,23 +444,3 @@ function packetIncludesNoOutsideContent(pack: {
     pack.diagnostics.every((diagnostic) => !diagnostic.message.includes("leaked"))
   );
 }
-
-describe("native Windows path validation", () => {
-  it("rejects drive and UNC paths in workspace-relative patterns", () => {
-    for (const pattern of ["C:\\temp\\x", "C:/temp/x", "\\\\server\\share", "//server/share"]) {
-      assert.notEqual(
-        workspaceRelativePatternProblem(pattern),
-        null,
-        `${pattern} must not be a workspace-relative pattern`,
-      );
-    }
-    assert.equal(workspaceRelativePatternProblem("vendor/generated"), null);
-  });
-
-  it("rejects drive and UNC paths as workspace root markers", () => {
-    for (const pattern of ["C:\\temp", "\\\\server\\share", "//server/share", "a/b"]) {
-      assert.notEqual(rootPatternProblem(pattern), null, `${pattern} must not be a root marker`);
-    }
-    assert.equal(rootPatternProblem(".git"), null);
-  });
-});

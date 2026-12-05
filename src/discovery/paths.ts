@@ -79,9 +79,13 @@ export function appendSkillsSuffix(directory: string): string {
   return path.basename(directory) === "skills" ? directory : path.join(directory, "skills");
 }
 
-/** Platform-native identity key used for physical-path deduplication. */
-export function pathKey(candidate: string): string {
-  return process.platform === "win32" ? candidate.toLowerCase() : candidate;
+/**
+ * Platform-native identity key used for physical-path deduplication. The
+ * platform is an input so Windows case folding is covered by a pure string
+ * unit test instead of a Windows runner.
+ */
+export function pathKey(candidate: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? candidate.toLowerCase() : candidate;
 }
 
 /** Deterministic code-unit ordering; it is not skill-name precedence. */
