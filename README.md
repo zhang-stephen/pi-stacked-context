@@ -5,7 +5,8 @@ It discovers skill roots on disk and hands the physical directories to Pi, which
 
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
 The npm registry's `latest` tag serves `2.1.0`.
-The Agent Skills source-model amendment released its breaking source model in `2.0.0` and diagnostics/compact status in `2.1.0`; nested adapter settings remain a local-draft milestone.
+The Agent Skills source-model amendment released its breaking source model in `2.0.0` and diagnostics/compact status in `2.1.0`.
+The nested adapter editor is a local draft awaiting the operator's `pi -e` trial; it is not pushed or published yet, so `latest` keeps `2.1.0`.
 
 ## Install
 
@@ -165,7 +166,8 @@ A trusted project may disable a channel, but a project can never re-enable a cha
 Every resolved or matched directory receives exactly one `skills` child unless its basename is already `skills`.
 `.dsh` and `.dsh/skills` are therefore both accepted, and `skills/skills` is never produced.
 
-The first adapter is added by editing the JSON settings file; the settings dialog edits only adapters that are already declared.
+Declare adapters with `/stacked-context settings` or by editing the JSON settings file directly.
+The dialog's `Adapters` field opens a nested editor, so the first adapter needs no JSON edit.
 These examples are not defaults:
 
 ```json
@@ -244,17 +246,63 @@ There is no extension reload command.
 ### Settings editor
 
 Settings editing, provenance display, and persistence are delegated to `pi-extension-settings-tui`.
-The Resources tab exposes the two Agent Skills switches and one `global` / `local` field pair for each adapter that is already declared in a readable settings layer, plus feature switches and budgets.
-No adapter field appears by default.
-The first adapter is added with JSON; the dialog preserves undeclared adapter names when it saves.
+The Resources tab exposes the two Agent Skills switches, one `Adapters` field, the feature switches, and the budgets.
 The dialog also edits root markers, ignore patterns, and the user-level warning setting.
 
 - Global settings are available in every project.
-- Project settings are editable only when the project is trusted; an untrusted project shows Project scope as locked.
+- Project settings are editable only when the project is trusted; an untrusted project shows Project scope as locked and cannot write the project layer.
+- The Global/Project switch selects the save target. The rows show effective values, and the provenance dots mark where each value came from.
 - The library keeps its atomic replace, `0o600` permissions, symlink refusal, 64 KiB settings cap, and concurrency check.
 - The editor's own Reload action reloads its form state from disk. It is not Pi's resource reload.
 - After saving, the extension states that native `/reload` is required for full resource rediscovery and reconstruction.
 - Saving never starts a watcher, rediscovery pass, or extension reload.
+
+#### Nested adapter editor
+
+The `Adapters` row summarizes the declared count, for example `None declared` or `2 adapters (claude, dsh)`.
+Enter opens the editor inside the same dialog; no separate window, custom reload command, or extension flag is added.
+Escape dismisses the editor and discards edits that were not applied with `Save adapters`.
+
+- `Add adapter` asks for a name and validates it immediately against `^[A-Za-z0-9][A-Za-z0-9_-]*$`.
+  Empty names, names with dots, brackets, whitespace, control characters, slashes, or backslashes, the reserved names `agents` and `agentSkills`, and duplicate names are rejected before an entry exists.
+- Selecting an adapter opens its `global directory` and `local pattern` channels with their current values.
+  `Edit ...` stores a typed value, and submitting an empty value stores an explicit `null` disable for that channel.
+  `Disable ...` stores the same `null` without typing.
+- `Remove adapter` confirms first. In Global scope it deletes the entry; in Project scope it removes the project edits so inherited global channels apply again.
+- `Save adapters` applies the list to the settings draft; the dialog's Save button then writes only the selected Global or Project scope.
+- In Project scope, inherited channels are labelled `(inherited)`, and `Restore inherited ...` drops one project override instead of touching global configuration.
+- Adapter entries that the editor cannot edit, such as a name outside the grammar, are left unchanged when the dialog saves.
+
+The nested editor is committed locally for an operator `pi -e` trial and is not pushed or published until the operator accepts the interaction.
+The equivalent JSON for adding one adapter and setting both channels is:
+
+```json
+{
+  "skills": {
+    "adapters": {
+      "dsh": { "global": "${DSH_HOME:-~/.dsh}", "local": "**/.dsh" }
+    }
+  }
+}
+```
+
+A Project edit is stored as the channel diff, so the global directory keeps inheriting:
+
+```json
+{
+  "skills": { "adapters": { "dsh": { "local": "packages/**/.dsh" } } }
+}
+```
+
+Disabling one inherited channel in Project scope stores an explicit `null` that overrides it:
+
+```json
+{
+  "skills": { "adapters": { "dsh": { "global": null } } }
+}
+```
+
+Resetting one channel back to the inherited value removes that project override, and matching the inherited values removes the project `adapters` key entirely.
 
 ### Status
 
@@ -387,6 +435,7 @@ Warnings and errors raised while handling a tool result are summarized to the us
 | Settings dialog and provenance display | Released in the `1.3.0` milestone |
 | Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
 | Compact status, notification grouping, and silent normal absence | Released in the `2.1.0` milestone |
+| Nested adapter editor and channel editing in the settings dialog | Local draft awaiting operator `pi -e` acceptance; not published |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
 
 ## Compatibility
@@ -415,7 +464,7 @@ No extension depends on another extension being installed.
 | A rule body is summarized away | Call `stacked_context_rules` again with the unchanged Scope-Ref |
 | Skill roots are missing | Check `/stacked-context status` for missing variables, unreadable directories, outside-workspace candidates, or an adapter that was never declared |
 | A `project` adapter field is rejected | Replace it with `local`; version 2.0.0 has no compatibility reader |
-| A custom adapter has no settings field | Declare its name in `settings.json` first; the dialog adds fields only for declared adapters |
+| A custom adapter is not discovered | Open `/stacked-context settings`, select `Adapters`, and add the name with at least one channel, or declare it in `settings.json` |
 | A diagnostic stops notifying | Only a newly changed actionable snapshot notifies; run `/stacked-context status` for the recorded summary |
 | A missing `AGENTS.md` reports nothing | Normal absence is a non-event by design; trust a project or create the file when you expect instructions |
 
