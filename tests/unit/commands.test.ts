@@ -8,9 +8,18 @@ import extension from "../../src/index.js";
 
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
+type CommandArgumentCompletion = (argumentPrefix: string) =>
+  | readonly {
+      readonly value: string;
+      readonly label: string;
+      readonly description?: string;
+    }[]
+  | null;
+
 interface RegisteredCommand {
   readonly name: string;
   readonly handler: CommandHandler;
+  readonly getArgumentCompletions: CommandArgumentCompletion | undefined;
 }
 
 interface FakeNotification {
@@ -86,8 +95,18 @@ function registerExtension(): {
     registerTool() {
       return undefined;
     },
-    registerCommand(name: string, options: { handler: CommandHandler }) {
-      commands.push({ name, handler: options.handler });
+    registerCommand(
+      name: string,
+      options: {
+        handler: CommandHandler;
+        getArgumentCompletions?: CommandArgumentCompletion;
+      },
+    ) {
+      commands.push({
+        name,
+        handler: options.handler,
+        getArgumentCompletions: options.getArgumentCompletions,
+      });
     },
     registerFlag(name: string) {
       flags.push(name);
@@ -169,6 +188,34 @@ describe("stacked-context command", () => {
 
     const missingPath = await run(command, "explain", ctx);
     assert.ok(missingPath.some((message) => message.includes("explain <path>")));
+  });
+
+  it("registers native argument completion for the supported subcommands", async () => {
+    await createFixture();
+    const registered = registerExtension();
+    const command = registered.commands[0];
+    assert.ok(command, "the stacked-context command must be registered");
+    const completions = command.getArgumentCompletions;
+    assert.ok(completions, "the command must register getArgumentCompletions");
+
+    assert.deepEqual(
+      completions("")?.map((item) => item.value),
+      ["settings", "status", "explain "],
+    );
+    assert.deepEqual(
+      completions("sta")?.map((item) => item.label),
+      ["status"],
+    );
+    assert.equal(completions("sta "), null);
+    assert.equal(completions("unknown"), null);
+
+    const explainItem = completions("expl")?.[0];
+    assert.ok(explainItem, "explain must be offered");
+    assert.equal(
+      explainItem.value.endsWith(" "),
+      true,
+      "accepting explain leaves a trailing space for the path",
+    );
   });
 
   it("rejects a reload subcommand with native /reload guidance", async () => {

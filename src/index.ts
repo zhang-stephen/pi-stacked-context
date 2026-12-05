@@ -4,6 +4,7 @@ import type {
   ExtensionCommandContext,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { completeStackedContextArgument } from "./commands/arguments.js";
 import { buildExplainReport } from "./commands/explain.js";
 import { runSettingsCommand } from "./commands/settings.js";
 import { buildStatusReport, type OperationsState } from "./commands/status.js";
@@ -117,6 +118,7 @@ export default function piStackedContext(pi: ExtensionAPI): void {
 
   pi.registerCommand("stacked-context", {
     description: "Open stacked context settings or show read-only diagnostics",
+    getArgumentCompletions: (argumentPrefix) => completeStackedContextArgument(argumentPrefix),
     handler: async (args, ctx) => {
       await handleStackedContextCommand(ctx, args, {
         instructionState,
