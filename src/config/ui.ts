@@ -72,6 +72,20 @@ const baseFields: FieldMap = {
     description: "Project can disable this feature, but cannot re-enable a global disable.",
     default: true,
   }),
+  "skills.agentSkills.global": field.boolean({
+    tab: "resources",
+    label: "Agent Skills: user directory (~/.agents/skills)",
+    description:
+      "Standard cross-client Agent Skills location. Project can disable this channel but cannot re-enable a global disable.",
+    default: true,
+  }),
+  "skills.agentSkills.local": field.boolean({
+    tab: "resources",
+    label: "Agent Skills: local directories (**/.agents/skills)",
+    description:
+      "Standard cross-client Agent Skills locations below the workspace root. Project can disable this channel but cannot re-enable a global disable.",
+    default: true,
+  }),
   ...adapterFields("resources"),
   "instructions.enabled": field.boolean({
     tab: "resources",

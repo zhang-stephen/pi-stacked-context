@@ -9,6 +9,7 @@ import {
 } from "../discovery/adapters.js";
 import { comparePaths, isInside, pathKey, resolveHome } from "../discovery/paths.js";
 import { findWorkspaceRoot } from "../discovery/roots.js";
+import { AGENT_SKILLS_GLOBAL_DIRECTORY, AGENT_SKILLS_LOCAL_PATTERN } from "../config/defaults.js";
 import { createDiagnostic, nativeErrorCode } from "../shared/diagnostics.js";
 import type { Diagnostic, EffectiveConfig } from "../shared/types.js";
 
@@ -41,6 +42,16 @@ interface CanonicalPath {
   readonly code: string | null;
 }
 
+/**
+ * Provenance identity of one candidate family. Standard Agent Skills sources
+ * and user-declared adapters share discovery mechanics but never merge their
+ * configuration fields or diagnostic descriptions.
+ */
+interface CandidateSource {
+  readonly label: string;
+  readonly field: string;
+}
+
 interface CandidateContext {
   readonly accepted: Map<string, string>;
   readonly diagnostics: Diagnostic[];
@@ -49,10 +60,9 @@ interface CandidateContext {
 }
 
 interface CandidateRequest {
-  readonly adapterName: string;
+  readonly source: CandidateSource;
   readonly channel: CandidateChannel;
   readonly candidatePath: string;
-  readonly field: string;
 }
 
 /**
@@ -106,15 +116,37 @@ export async function discoverSkillRoots(
     realpath: realpathImplementation,
   };
 
+  const agentSkills = input.config.skills.agentSkills;
+  if (agentSkills.global) {
+    await collectGlobalCandidate({
+      context,
+      source: { label: "Agent Skills", field: "skills.agentSkills.global" },
+      value: AGENT_SKILLS_GLOBAL_DIRECTORY,
+      environment,
+      home,
+    });
+  }
+  if (agentSkills.local) {
+    await collectProjectCandidates({
+      context,
+      source: { label: "Agent Skills", field: "skills.agentSkills.local" },
+      pattern: AGENT_SKILLS_LOCAL_PATTERN,
+      workspaceRoot: workspace.root,
+      ignorePatterns,
+      readdir: input.fileSystem?.readdir,
+    });
+  }
+
   for (const adapterName of Object.keys(input.config.skills.adapters).sort(comparePaths)) {
     const adapter = input.config.skills.adapters[adapterName];
     if (adapter === undefined) {
       continue;
     }
+    const label = `Adapter "${adapterName}"`;
     if (adapter.global !== null) {
       await collectGlobalCandidate({
         context,
-        adapterName,
+        source: { label, field: `skills.adapters.${adapterName}.global` },
         value: adapter.global,
         environment,
         home,
@@ -123,7 +155,7 @@ export async function discoverSkillRoots(
     if (adapter.project !== null) {
       await collectProjectCandidates({
         context,
-        adapterName,
+        source: { label, field: `skills.adapters.${adapterName}.project` },
         pattern: adapter.project,
         workspaceRoot: workspace.root,
         ignorePatterns,
@@ -138,37 +170,35 @@ export async function discoverSkillRoots(
 
 interface CollectGlobalInput {
   readonly context: CandidateContext;
-  readonly adapterName: string;
+  readonly source: CandidateSource;
   readonly value: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly home: string;
 }
 
 async function collectGlobalCandidate(input: CollectGlobalInput): Promise<void> {
-  const field = `skills.adapters.${input.adapterName}.global`;
   const resolved = resolveGlobalAdapterCandidate(input.value, input.environment, input.home);
   if (resolved.candidatePath === null) {
     input.context.diagnostics.push(
       createDiagnostic(
         "warning",
         "adapter-environment-missing",
-        `Adapter "${input.adapterName}" references environment variable ${resolved.missingVariable ?? "unknown"}, which is not set; the global candidate is skipped.`,
-        { field },
+        `${input.source.label} references environment variable ${resolved.missingVariable ?? "unknown"}, which is not set; the global candidate is skipped.`,
+        { field: input.source.field },
       ),
     );
     return;
   }
   await addCandidate(input.context, {
-    adapterName: input.adapterName,
+    source: input.source,
     channel: "global",
     candidatePath: resolved.candidatePath,
-    field,
   });
 }
 
 interface CollectProjectInput {
   readonly context: CandidateContext;
-  readonly adapterName: string;
+  readonly source: CandidateSource;
   readonly pattern: string;
   readonly workspaceRoot: string;
   readonly ignorePatterns: readonly string[];
@@ -176,7 +206,6 @@ interface CollectProjectInput {
 }
 
 async function collectProjectCandidates(input: CollectProjectInput): Promise<void> {
-  const field = `skills.adapters.${input.adapterName}.project`;
   const match = await matchProjectAdapterCandidates({
     pattern: input.pattern,
     workspaceRoot: input.workspaceRoot,
@@ -188,8 +217,8 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "error",
         "unsafe-pattern",
-        `Adapter "${input.adapterName}" project pattern is not a safe workspace-relative glob: ${match.unsafePattern}`,
-        { field },
+        `${input.source.label} project pattern is not a safe workspace-relative glob: ${match.unsafePattern}`,
+        { field: input.source.field },
       ),
     );
     return;
@@ -199,8 +228,8 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "error",
         "adapter-glob-failed",
-        `Adapter "${input.adapterName}" project pattern "${input.pattern}" could not be evaluated (${match.failure.code ?? "unknown error"}): ${match.failure.message}`,
-        { field, sourcePath: input.workspaceRoot },
+        `${input.source.label} project pattern "${input.pattern}" could not be evaluated (${match.failure.code ?? "unknown error"}): ${match.failure.message}`,
+        { field: input.source.field, sourcePath: input.workspaceRoot },
       ),
     );
     return;
@@ -210,8 +239,8 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "warning",
         "candidate-scan-unreadable",
-        `Adapter "${input.adapterName}" project scan could not read ${unreadable.directory} (${unreadable.code ?? "unknown error"}); skills below it are skipped.`,
-        { field },
+        `${input.source.label} project scan could not read ${unreadable.directory} (${unreadable.code ?? "unknown error"}); skills below it are skipped.`,
+        { field: input.source.field },
       ),
     );
   }
@@ -220,18 +249,17 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
       createDiagnostic(
         "info",
         "project-pattern-empty",
-        `Adapter "${input.adapterName}" pattern "${input.pattern}" matched no directory below ${input.workspaceRoot}.`,
-        { field, sourcePath: input.workspaceRoot },
+        `${input.source.label} pattern "${input.pattern}" matched no directory below ${input.workspaceRoot}.`,
+        { field: input.source.field, sourcePath: input.workspaceRoot },
       ),
     );
     return;
   }
   for (const candidatePath of match.candidates) {
     await addCandidate(input.context, {
-      adapterName: input.adapterName,
+      source: input.source,
       channel: "project",
       candidatePath,
-      field,
     });
   }
 }
@@ -241,7 +269,7 @@ async function collectProjectCandidates(input: CollectProjectInput): Promise<voi
  * invalid candidate never fails the pass.
  */
 async function addCandidate(context: CandidateContext, request: CandidateRequest): Promise<void> {
-  const description = `Adapter "${request.adapterName}" ${request.channel} candidate ${request.candidatePath}`;
+  const description = `${request.source.label} ${request.channel} candidate ${request.candidatePath}`;
   let stats: Awaited<ReturnType<typeof stat>>;
   try {
     stats = await stat(request.candidatePath);
@@ -250,7 +278,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
     if (code === "ENOENT" || code === "ENOTDIR") {
       context.diagnostics.push(
         createDiagnostic("info", "candidate-missing", `${description} does not exist.`, {
-          field: request.field,
+          field: request.source.field,
         }),
       );
       return;
@@ -260,7 +288,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
         "warning",
         "candidate-unreadable",
         `${description} could not be inspected (${code ?? "unknown error"}).`,
-        { field: request.field },
+        { field: request.source.field },
       ),
     );
     return;
@@ -268,7 +296,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
   if (!stats.isDirectory()) {
     context.diagnostics.push(
       createDiagnostic("warning", "candidate-not-directory", `${description} is not a directory.`, {
-        field: request.field,
+        field: request.source.field,
       }),
     );
     return;
@@ -281,7 +309,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
         "warning",
         "candidate-unreadable",
         `${description} is not readable (${nativeErrorCode(error) ?? "unknown error"}).`,
-        { field: request.field },
+        { field: request.source.field },
       ),
     );
     return;
@@ -294,7 +322,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
         "warning",
         "candidate-unreadable",
         `${description} could not be canonicalized (${canonical.code ?? "unknown error"}).`,
-        { field: request.field },
+        { field: request.source.field },
       ),
     );
     return;
@@ -308,7 +336,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
           "warning",
           "candidate-containment-unavailable",
           `${description} was skipped because the workspace root could not be canonicalized and containment cannot be verified.`,
-          { field: request.field },
+          { field: request.source.field },
         ),
       );
       return;
@@ -319,7 +347,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
           "warning",
           "candidate-outside-workspace",
           `${description} resolves outside the workspace root and is skipped.`,
-          { field: request.field },
+          { field: request.source.field },
         ),
       );
       return;
@@ -333,7 +361,7 @@ async function addCandidate(context: CandidateContext, request: CandidateRequest
         "info",
         "candidate-duplicate",
         `${description} resolves to the already discovered root ${canonical.path}.`,
-        { field: request.field },
+        { field: request.source.field },
       ),
     );
     return;

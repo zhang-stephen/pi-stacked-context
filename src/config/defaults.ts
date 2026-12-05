@@ -9,6 +9,16 @@ export const BUDGET_MAX_BYTES = 1048576;
 export const DEFAULT_ROOT_PATTERNS = [".git", ".repo"];
 
 /**
+ * Fixed standard Agent Skills locations. The Agent Skills convention defines
+ * skill contents, not a mandatory installation directory; these two paths are
+ * the cross-client conventions documented by its client guidance.
+ */
+export const AGENT_SKILLS_GLOBAL_DIRECTORY = "$HOME/.agents";
+export const AGENT_SKILLS_LOCAL_PATTERN = "**/.agents";
+
+export const DEFAULT_AGENT_SKILLS = { global: true, local: true };
+
+/**
  * Built-in scan ignores. Additional ignore settings are appended and cannot
  * remove these entries.
  */
@@ -45,6 +55,7 @@ export function createDefaultConfig(): EffectiveConfig {
     },
     skills: {
       enabled: true,
+      agentSkills: { ...DEFAULT_AGENT_SKILLS },
       adapters: cloneAdapters(DEFAULT_ADAPTERS),
     },
     instructions: {

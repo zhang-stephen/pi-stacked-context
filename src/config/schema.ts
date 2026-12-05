@@ -26,8 +26,14 @@ export interface DiscoveryLayer {
   additionalIgnorePaths?: string[];
 }
 
+export interface AgentSkillsLayer {
+  global?: boolean;
+  local?: boolean;
+}
+
 export interface SkillsLayer {
   enabled?: boolean;
+  agentSkills?: AgentSkillsLayer;
   adapters?: Record<string, AdapterLayer>;
 }
 
@@ -185,6 +191,22 @@ export function mergeConfigurationLayers(
         project.skills?.enabled,
         provenance,
       ),
+      agentSkills: {
+        global: resolveSwitch(
+          "skills.agentSkills.global",
+          base.skills.agentSkills.global,
+          globalLayer.skills?.agentSkills?.global,
+          project.skills?.agentSkills?.global,
+          provenance,
+        ),
+        local: resolveSwitch(
+          "skills.agentSkills.local",
+          base.skills.agentSkills.local,
+          globalLayer.skills?.agentSkills?.local,
+          project.skills?.agentSkills?.local,
+          provenance,
+        ),
+      },
       adapters,
     },
     instructions: {
@@ -380,7 +402,7 @@ function parseSkillsSection(
   }
   const section: SkillsLayer = {};
   for (const key of Object.keys(raw)) {
-    if (key !== "enabled" && key !== "adapters") {
+    if (key !== "enabled" && key !== "agentSkills" && key !== "adapters") {
       diagnostics.push(
         createDiagnostic("warning", "unknown-field", `Unknown ${scope} setting "skills.${key}".`, {
           sourcePath,
@@ -393,10 +415,60 @@ function parseSkillsSection(
   if (enabled !== undefined) {
     section.enabled = enabled;
   }
+  if ("agentSkills" in raw) {
+    const agentSkills = parseAgentSkillsSection(raw.agentSkills, scope, sourcePath, diagnostics);
+    if (agentSkills !== undefined) {
+      section.agentSkills = agentSkills;
+    }
+  }
   if ("adapters" in raw) {
     const adapters = parseAdaptersSection(raw.adapters, scope, sourcePath, diagnostics);
     if (adapters !== undefined) {
       section.adapters = adapters;
+    }
+  }
+  return section;
+}
+
+function parseAgentSkillsSection(
+  raw: unknown,
+  scope: ConfigLayer,
+  sourcePath: string | undefined,
+  diagnostics: Diagnostic[],
+): AgentSkillsLayer | undefined {
+  if (!isPlainRecord(raw)) {
+    diagnostics.push(
+      createDiagnostic("error", "invalid-type", `${scope} skills.agentSkills must be an object.`, {
+        sourcePath,
+        field: "skills.agentSkills",
+      }),
+    );
+    return undefined;
+  }
+  const section: AgentSkillsLayer = {};
+  for (const key of Object.keys(raw)) {
+    if (key !== "global" && key !== "local") {
+      diagnostics.push(
+        createDiagnostic(
+          "warning",
+          "unknown-field",
+          `Unknown ${scope} setting "skills.agentSkills.${key}".`,
+          { sourcePath, field: `skills.agentSkills.${key}` },
+        ),
+      );
+    }
+  }
+  for (const channel of ["global", "local"] as const) {
+    const enabled = readBoolean(
+      raw,
+      channel,
+      `skills.agentSkills.${channel}`,
+      scope,
+      sourcePath,
+      diagnostics,
+    );
+    if (enabled !== undefined) {
+      section[channel] = enabled;
     }
   }
   return section;

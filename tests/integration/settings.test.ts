@@ -80,6 +80,11 @@ afterEach(async () => {
 });
 
 describe("settings editor delegation", () => {
+  it("exposes the standard Agent Skills switches", () => {
+    assert.equal("skills.agentSkills.global" in stackedContextSettingsSchema.fields, true);
+    assert.equal("skills.agentSkills.local" in stackedContextSettingsSchema.fields, true);
+  });
+
   it("resolves the documented global and project settings paths", async () => {
     const fixture = await createFixture();
     const paths = stackedContextSettingsPaths({ cwd: fixture.cwd });

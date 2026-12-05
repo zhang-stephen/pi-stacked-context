@@ -74,6 +74,7 @@ describe("configuration defaults", () => {
       opencode: { global: "$HOME/.config/opencode", project: "**/.opencode" },
       dsh: { global: dshGlobal, project: "**/.dsh" },
     });
+    assert.deepEqual(defaults.skills.agentSkills, { global: true, local: true });
     assert.equal(defaults.skills.enabled, true);
     assert.equal(defaults.instructions.maxFileBytes, 32768);
     assert.equal(defaults.instructions.maxInjectionBytes, 65536);
@@ -101,6 +102,41 @@ describe("configuration defaults", () => {
 
     assert.deepEqual(configuration.config, defaults);
     assert.deepEqual(configuration.diagnostics, []);
+  });
+});
+
+describe("agent skills switches", () => {
+  it("enables both standard Agent Skills channels by default", () => {
+    const merged = mergeConfigurationLayers(defaults, {}, {}, true);
+
+    assert.deepEqual(merged.config.skills.agentSkills, { global: true, local: true });
+    assert.equal(merged.provenance["skills.agentSkills.global"], "default");
+    assert.equal(merged.provenance["skills.agentSkills.local"], "default");
+  });
+
+  it("lets a trusted project disable one standard channel independently", () => {
+    const merged = mergeConfigurationLayers(
+      defaults,
+      {},
+      { skills: { agentSkills: { local: false } } },
+      true,
+    );
+
+    assert.deepEqual(merged.config.skills.agentSkills, { global: true, local: false });
+    assert.equal(merged.provenance["skills.agentSkills.local"], "project");
+    assert.equal(merged.provenance["skills.agentSkills.global"], "default");
+  });
+
+  it("never lets a project re-enable a globally disabled standard channel", () => {
+    const merged = mergeConfigurationLayers(
+      defaults,
+      { skills: { agentSkills: { global: false } } },
+      { skills: { agentSkills: { global: true } } },
+      true,
+    );
+
+    assert.equal(merged.config.skills.agentSkills.global, false);
+    assert.equal(merged.provenance["skills.agentSkills.global"], "disabled-by-global");
   });
 });
 

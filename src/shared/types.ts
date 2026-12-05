@@ -23,8 +23,15 @@ export interface DiscoveryConfig {
   additionalIgnorePaths: string[];
 }
 
+/** The two standard Agent Skills directory switches. */
+export interface AgentSkillsConfig {
+  global: boolean;
+  local: boolean;
+}
+
 export interface SkillsConfig {
   enabled: boolean;
+  agentSkills: AgentSkillsConfig;
   adapters: Record<string, SkillAdapter>;
 }
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, it, vi } from "vitest";
 import { createDefaultConfig } from "../../src/config/defaults.js";
 import { isInside } from "../../src/discovery/paths.js";
-import type { SkillAdapter } from "../../src/shared/types.js";
+import type { AgentSkillsConfig, SkillAdapter } from "../../src/shared/types.js";
 import type { SkillDiscoveryInput, SkillDiscoveryResult } from "../../src/skills/discover.js";
 import { discoverSkillRoots } from "../../src/skills/discover.js";
 
@@ -58,6 +58,7 @@ const disabledAdapters: Record<string, SkillAdapter> = {
 
 interface ConfigPatch {
   readonly adapters?: Record<string, SkillAdapter>;
+  readonly agentSkills?: AgentSkillsConfig;
   readonly rootPatterns?: string[];
   readonly additionalIgnorePaths?: string[];
   readonly skillsEnabled?: boolean;
@@ -65,6 +66,11 @@ interface ConfigPatch {
 
 function createConfig(patch: ConfigPatch = {}) {
   const base = createDefaultConfig();
+  // Adapter-focused tests replace the adapter map to isolate one channel, so the
+  // standard sources default off unless a test enables them explicitly.
+  const agentSkills =
+    patch.agentSkills ??
+    (patch.adapters === undefined ? base.skills.agentSkills : { global: false, local: false });
   return {
     ...base,
     discovery: {
@@ -73,6 +79,7 @@ function createConfig(patch: ConfigPatch = {}) {
     },
     skills: {
       enabled: patch.skillsEnabled ?? base.skills.enabled,
+      agentSkills,
       adapters: patch.adapters ?? base.skills.adapters,
     },
   };
@@ -146,6 +153,82 @@ afterEach(async () => {
   for (const root of temporaryRoots.splice(0)) {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe("standard Agent Skills discovery", () => {
+  it("discovers the standard local directories when adapters are disabled", async () => {
+    const fixture = await createSkillRepository();
+    useIsolatedHome(fixture);
+
+    const result = await discover(
+      fixture,
+      createConfig({
+        adapters: disabledAdapters,
+        agentSkills: { global: false, local: true },
+      }),
+    );
+
+    assert.deepEqual(result.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
+  });
+
+  it("discovers the standard user directory when adapters are disabled", async () => {
+    const fixture = await createSkillRepository();
+    useIsolatedHome(fixture);
+    const userSkills = await createDirectory(path.join(fixture.home, ".agents", "skills"));
+
+    const result = await discover(
+      fixture,
+      createConfig({
+        adapters: disabledAdapters,
+        agentSkills: { global: true, local: false },
+      }),
+    );
+
+    assert.deepEqual(result.skillPaths, [await realpath(userSkills)]);
+  });
+
+  it("disables the user and local standard channels independently", async () => {
+    const fixture = await createSkillRepository();
+    useIsolatedHome(fixture);
+    await createDirectory(path.join(fixture.home, ".agents", "skills"));
+
+    const localOnly = await discover(
+      fixture,
+      createConfig({
+        adapters: disabledAdapters,
+        agentSkills: { global: false, local: true },
+      }),
+    );
+    assert.deepEqual(localOnly.skillPaths, [repositoryPath(fixture, "A", ".agents", "skills")]);
+
+    const disabled = await discover(
+      fixture,
+      createConfig({
+        adapters: disabledAdapters,
+        agentSkills: { global: false, local: false },
+      }),
+    );
+    assert.deepEqual(disabled.skillPaths, []);
+  });
+
+  it("does not discover harness directories without a declared adapter", async () => {
+    const fixture = await createSkillRepository();
+    useIsolatedHome(fixture);
+
+    const result = await discover(
+      fixture,
+      createConfig({
+        adapters: disabledAdapters,
+        agentSkills: { global: false, local: true },
+      }),
+    );
+
+    assert.equal(
+      result.skillPaths.some((skillPath) => skillPath.includes(".claude")),
+      false,
+      "Claude Code is not an implicit source",
+    );
+  });
 });
 
 describe("project skill discovery", () => {
