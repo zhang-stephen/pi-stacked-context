@@ -36,7 +36,8 @@ After acceptance, review the complete local diff, push the exact accepted commit
 
 ## Release Log
 
-The local draft is committed on `master` and is awaiting the operator's `pi -e` trial.
+The functional local draft and its README are committed on `master` at `391437ec4155c80872778f42c0e243e683764348`; this evidence commit is docs-only.
+The draft is awaiting the operator's `pi -e` trial.
 No push, release PR, version, changelog, or publication happened for it, and the npm `latest` tag remains `2.1.0`.
 The exact draft HEAD, verification results, and operator trial checklist are recorded in `.superpowers/sdd/2026-12-06-agent-skills-source-model/milestone-3-report.md`.
 No version is assigned before release-please runs after acceptance.
