@@ -1,6 +1,6 @@
 ---
 title: Configured Skill Discovery
-status: in-progress
+status: done
 progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
@@ -160,7 +160,7 @@ git commit -m "feat: add configured skill discovery"
 
 Expected: one commit containing implementation, tests, README, spec statuses, milestone `progress: 1/1`, and parent `progress: 1/4`.
 
-- [ ] **Step 9: Push, verify exact-SHA CI, and validate the release-please PR**
+- [x] **Step 9: Push, verify exact-SHA CI, and validate the release-please PR**
 
 Record `git rev-parse HEAD` as `<milestone-sha>` immediately after the functional commit. Then run:
 
@@ -180,7 +180,7 @@ Select both runs by exact `headSha == <milestone-sha>`; do not infer from recenc
 Expected: clean pre-push tree, passing CI matrix and release-please run for that SHA, one PR with base `master` and the expected release-please head, expected informational version `0.1.0`, and only the current milestone plus release-managed version files. The final remote SHA must still equal `<milestone-sha>`.
 Do not wait for pull-request checks on a default-`GITHUB_TOKEN` release PR. Stop if master moved, the PR contains another functional milestone or unexpected files, or branch protection cannot be satisfied without bypassing it.
 
-- [ ] **Step 10: Rebase-merge, watch publication, and verify the tagged tree**
+- [x] **Step 10: Rebase-merge, watch publication, and verify the tagged tree**
 
 Recheck that remote master still equals `<milestone-sha>` immediately before merge. Then run:
 
@@ -199,7 +199,7 @@ git fetch --tags origin
 Expected: successful publish run on the tagged tree, non-draft GitHub Release, and exact official npm version. The milestone-to-tag diff may contain only `.release-please-manifest.json`, `CHANGELOG.md`, `package.json`, and `package-lock.json`; any other path blocks acceptance.
 Do not start Task 2 until all succeed.
 
-- [ ] **Step 11: Record release evidence**
+- [x] **Step 11: Record release evidence**
 
 Fill the parent Release Log row 1 with the implementation commit, PR, run URL, tag, release URL, npm version, and verification date.
 Mark Steps 9-11 complete, set this milestone plan to `done`, and move its STATUS entry from Active to Done.
@@ -207,6 +207,6 @@ Run `npm run check` and commit:
 
 ```bash
 git add docs/superpowers/plans docs/superpowers/STATUS.md
-git commit -m "docs: record configuration and skills release"
+git commit -m "docs: record configured skill discovery release"
 git push origin master
 ```
