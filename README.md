@@ -4,7 +4,7 @@
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
-The npm registry's `latest` tag serves `1.3.0`.
+The npm registry's `latest` tag serves `1.3.1`.
 The Agent Skills source-model amendment is implemented on `master` and awaits its breaking `2.0.0` release.
 
 ## Install
@@ -195,7 +195,8 @@ Absolute, drive, UNC, home-shorthand, parent-escaping, negated, and wildcard-onl
 - `null` on an adapter object disables both of its channels: `"dsh": null`.
 - `null`, `""`, or a whitespace-only string on one channel disables only that channel.
 - An explicitly disabled channel overrides an inherited value.
-- Adapter names must be safe object keys and must not be `agents` or `agentSkills`.
+- Adapter names must match `^[A-Za-z0-9][A-Za-z0-9_-]*$` and must not be `agents` or `agentSkills`.
+  Names such as `team-alpha` and `team_alpha` work, while empty names and names containing dots, brackets, whitespace, control characters, slashes, or backslashes are rejected with a field-specific error so each name stays one literal settings key.
   `agents` is reserved for the standard `skills.agentSkills` switches, and `agentSkills` names the switch section itself.
 - The 1.x `project` channel is no longer accepted; use `local`.
   A `project` field produces a field-specific configuration error.
