@@ -17,6 +17,7 @@ interface FakeApi {
   on(event: string, handler: Handler): () => void;
   appendEntry(customType: string, data?: unknown): void;
   sendMessage(message: unknown): void;
+  registerTool(tool: { name: string }): void;
 }
 
 interface FakeContext {
@@ -85,6 +86,9 @@ function createFakeApi(): FakeApi {
     },
     sendMessage(message: unknown) {
       sentMessages.push(message);
+    },
+    registerTool() {
+      return undefined;
     },
   };
 }

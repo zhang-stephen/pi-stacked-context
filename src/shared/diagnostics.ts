@@ -1,5 +1,12 @@
 import type { ConfigLayer, Diagnostic, DiagnosticLevel } from "./types.js";
 
+/**
+ * Shared diagnostic code for a resource that exceeded its byte budget. It
+ * matches the `budget_exceeded` tool-result status so diagnostics and results
+ * name the same condition.
+ */
+export const BUDGET_EXCEEDED_CODE = "budget_exceeded";
+
 export interface DiagnosticDetails {
   readonly layer?: ConfigLayer | undefined;
   readonly sourcePath?: string | undefined;

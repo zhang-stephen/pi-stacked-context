@@ -1,7 +1,8 @@
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { loadConfiguration } from "./config/settings.js";
-import { isInside } from "./discovery/paths.js";
+import { isInside, pathKey } from "./discovery/paths.js";
+import { findWorkspaceRoot } from "./discovery/roots.js";
 import { isInstructionFileName, resolveInstructionPath } from "./instructions/discover.js";
 import {
   applyInstructionPlan,
@@ -20,6 +21,28 @@ import {
   restoreInstructionState,
 } from "./instructions/state.js";
 import { visibleInstructionSourceIds } from "./instructions/visibility.js";
+import {
+  activateRuleScope,
+  refreshRuleScope,
+  ruleActivationTarget,
+  ruleTargetDirectory,
+  type RuleTarget,
+} from "./rules/activate.js";
+import { formatRulePointer, RULE_POINTER_CUSTOM_TYPE, type RuleBundle } from "./rules/bundles.js";
+import { resolveRulePath, ruleScopeForDirectory } from "./rules/discover.js";
+import {
+  createRuleState,
+  hasRulePointerEmitted,
+  markRulePointerEmitted,
+  resetRuleState,
+  restoreRulePointerScopes,
+  restoreRuleState,
+  retainedRuleBranchEntries,
+  type RuleState,
+  type RuleStateData,
+  ruleStateData,
+} from "./rules/state.js";
+import { createRulesTool } from "./rules/tool.js";
 import { discoverSkillRoots } from "./skills/discover.js";
 import {
   appendPersistedState,
@@ -30,14 +53,21 @@ import type { Diagnostic, EffectiveConfig } from "./shared/types.js";
 
 const INSTRUCTION_STATE_KIND = "instructions";
 
+/** Rule lifecycle state is persisted separately from instruction state. */
+const RULE_STATE_KIND = "rules";
+
 /**
  * Pi entry point. Startup and native `/reload` both emit `resources_discover`,
- * so every pass recomputes configuration and candidates from disk. Directory
- * instructions augment successful read results and keep their own
- * visibility-aware cache, which compaction and reload reset.
+ * so every pass recomputes configuration and candidates from disk.
+ *
+ * Directory instructions augment successful read results and keep their own
+ * visibility-aware cache. Additive rule packs activate scopes from structured
+ * tool targets, emit body-free pointers, and return bodies only through
+ * `stacked_context_rules`, so pruning a result never destroys recovery.
  */
 export default function piStackedContext(pi: ExtensionAPI): void {
   const instructionState = createInstructionState();
+  const ruleState = createRuleState();
 
   pi.on("resources_discover", async (event, ctx) => {
     const configuration = await loadConfiguration(ctx, event.cwd);
@@ -45,9 +75,13 @@ export default function piStackedContext(pi: ExtensionAPI): void {
     return { skillPaths: [...discovery.skillPaths] };
   });
 
-  pi.on("session_start", (event, ctx) => {
+  pi.registerTool(createRulesTool(ruleState));
+
+  pi.on("session_start", async (event, ctx) => {
     if (event.reason === "resume" || event.reason === "fork") {
       restoreBranchInstructionState(ctx, instructionState);
+      restoreBranchRuleState(ctx, ruleState);
+      reconcileRulePointers(pi, ctx, ruleState);
       return;
     }
     resetInstructionState(instructionState);
@@ -57,15 +91,19 @@ export default function piStackedContext(pi: ExtensionAPI): void {
       // snapshots of the context that was replaced.
       persistInstructionState(pi, instructionState, [], true);
     }
+    await rebuildRuleState(pi, ctx, ruleState, event.reason === "reload");
   });
 
-  pi.on("session_compact", () => {
+  pi.on("session_compact", async (_event, ctx) => {
     resetInstructionState(instructionState);
     persistInstructionState(pi, instructionState, [], true);
+    await refreshRuleStateAfterCompaction(pi, ctx, ruleState);
   });
 
   pi.on("session_tree", (_event, ctx) => {
     restoreBranchInstructionState(ctx, instructionState);
+    restoreBranchRuleState(ctx, ruleState);
+    reconcileRulePointers(pi, ctx, ruleState);
   });
 
   pi.on("context", (event) => {
@@ -78,17 +116,29 @@ export default function piStackedContext(pi: ExtensionAPI): void {
   });
 
   pi.on("tool_result", async (event, ctx) => {
-    if (event.toolName !== "read" || event.isError || event.parentToolCallId !== undefined) {
+    if (event.isError || event.parentToolCallId !== undefined) {
       return undefined;
     }
-    const requestedPath = event.input.path;
-    if (typeof requestedPath !== "string" || requestedPath.length === 0) {
+    const ruleTarget = ruleActivationTarget(event.toolName, event.input);
+    if (event.toolName !== "read" && ruleTarget === null) {
       return undefined;
     }
 
     const cwd = await resolveInstructionPath(ctx.cwd);
     const configuration = await loadConfiguration(ctx, cwd);
     const { config } = configuration;
+
+    if (ruleTarget !== null) {
+      await activateRulesForToolResult(pi, ctx, config, cwd, ruleTarget, ruleState);
+    }
+
+    if (event.toolName !== "read") {
+      return undefined;
+    }
+    const requestedPath = event.input.path;
+    if (typeof requestedPath !== "string" || requestedPath.length === 0) {
+      return undefined;
+    }
     if (!config.instructions.enabled) {
       return undefined;
     }
@@ -158,6 +208,177 @@ function restoreBranchInstructionState(ctx: ExtensionContext, state: Instruction
   );
 }
 
+/**
+ * Builds the rule state for a startup, new session, or reload. Reload refreshes
+ * the previously active scopes from disk; startup activates only the cwd scope.
+ */
+async function rebuildRuleState(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  state: RuleState,
+  reload: boolean,
+): Promise<void> {
+  const cwd = await resolveRulePath(ctx.cwd);
+  const { config } = await loadConfiguration(ctx, cwd);
+  const persisted = readPersistedState<RuleStateData>(
+    ctx.sessionManager.getBranch(),
+    RULE_STATE_KIND,
+  );
+  const previous: RuleBundle[] = [];
+  if (reload && persisted.length > 0) {
+    // Restoring first seeds capture revisions, then the generation advances so
+    // the refreshed bundles supersede the entries they replace.
+    restoreRuleState(state, persisted);
+    previous.push(...state.activeByScope.values());
+  }
+
+  resetRuleState(state);
+  if (config.rules.enabled) {
+    const workspace = await findWorkspaceRoot(cwd, config.discovery.rootPatterns);
+    const cwdScope = await ruleScopeForDirectory(workspace.root, cwd);
+    const scopes = new Map<string, RuleBundle | null>();
+    for (const bundle of previous) {
+      scopes.set(bundle.scope, bundle);
+    }
+    if (cwdScope !== null && !scopes.has(cwdScope)) {
+      scopes.set(cwdScope, null);
+    }
+    for (const [scope, previousBundle] of scopes) {
+      const activation =
+        previousBundle === null
+          ? await activateRuleScope({ root: workspace.root, scope, state, config })
+          : await refreshRuleScope({
+              root: workspace.root,
+              scope,
+              state,
+              config,
+              previous: previousBundle,
+            });
+      reportRuleDiagnostics(ctx, config, activation.diagnostics);
+    }
+  }
+
+  // A session without any rule state writes nothing, so rule lifecycle entries
+  // never appear for repositories that have no rule packs.
+  if (state.activeByScope.size > 0 || (reload && persisted.length > 0)) {
+    persistRuleState(pi, state, true);
+  }
+  reconcileRulePointers(pi, ctx, state);
+}
+
+/**
+ * Compaction rebuilds the model-visible context, so every active scope is
+ * re-read and its pointer is reconciled rather than assumed retained.
+ */
+async function refreshRuleStateAfterCompaction(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  state: RuleState,
+): Promise<void> {
+  const previous = [...state.activeByScope.values()];
+  const cwd = await resolveRulePath(ctx.cwd);
+  const { config } = await loadConfiguration(ctx, cwd);
+
+  resetRuleState(state);
+  if (config.rules.enabled) {
+    const workspace = await findWorkspaceRoot(cwd, config.discovery.rootPatterns);
+    for (const bundle of previous) {
+      const activation = await refreshRuleScope({
+        root: workspace.root,
+        scope: bundle.scope,
+        state,
+        config,
+        previous: bundle,
+      });
+      reportRuleDiagnostics(ctx, config, activation.diagnostics);
+    }
+  }
+
+  if (previous.length > 0) {
+    persistRuleState(pi, state, true);
+  }
+  reconcileRulePointers(pi, ctx, state);
+}
+
+async function activateRulesForToolResult(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  config: EffectiveConfig,
+  cwd: string,
+  target: RuleTarget,
+  state: RuleState,
+): Promise<void> {
+  if (!config.rules.enabled) {
+    return;
+  }
+  const requested = target.requestedPath === null ? cwd : path.resolve(cwd, target.requestedPath);
+  const resolved = await resolveRulePath(requested);
+  if (!isInside(cwd, resolved) && pathKey(resolved) !== pathKey(cwd)) {
+    return;
+  }
+
+  const workspace = await findWorkspaceRoot(cwd, config.discovery.rootPatterns);
+  const scope = await ruleScopeForDirectory(workspace.root, ruleTargetDirectory(target, resolved));
+  if (scope === null) {
+    return;
+  }
+
+  const activation = await activateRuleScope({
+    root: workspace.root,
+    scope,
+    state,
+    config,
+  });
+  reportRuleDiagnostics(ctx, config, activation.diagnostics);
+  if (activation.status !== "active" || activation.bundle === null) {
+    return;
+  }
+  if (activation.pointer === null || hasRulePointerEmitted(state, scope)) {
+    // An already active scope keeps its cached bundle and its pointer.
+    return;
+  }
+  persistRuleState(pi, state, false);
+  emitRulePointer(pi, state, activation.bundle);
+}
+
+function persistRuleState(pi: ExtensionAPI, state: RuleState, reset: boolean): void {
+  appendPersistedState(
+    pi,
+    createPersistedStateEntry(RULE_STATE_KIND, state.generation, ruleStateData(state), reset),
+  );
+}
+
+function restoreBranchRuleState(ctx: ExtensionContext, state: RuleState): void {
+  restoreRuleState(
+    state,
+    readPersistedState<RuleStateData>(ctx.sessionManager.getBranch(), RULE_STATE_KIND),
+  );
+}
+
+/** Emits a body-free pointer for every active scope that lacks one on this branch. */
+function reconcileRulePointers(pi: ExtensionAPI, ctx: ExtensionContext, state: RuleState): void {
+  restoreRulePointerScopes(state, retainedRuleBranchEntries(ctx.sessionManager.getBranch()));
+  for (const bundle of state.activeByScope.values()) {
+    if (!hasRulePointerEmitted(state, bundle.scope)) {
+      emitRulePointer(pi, state, bundle);
+    }
+  }
+}
+
+function emitRulePointer(pi: ExtensionAPI, state: RuleState, bundle: RuleBundle): void {
+  pi.sendMessage({
+    customType: RULE_POINTER_CUSTOM_TYPE,
+    content: formatRulePointer(bundle),
+    display: false,
+    details: {
+      scope: bundle.scope,
+      scopeRef: bundle.scopeRef,
+      contentHash: bundle.contentHash,
+    },
+  });
+  markRulePointerEmitted(state, bundle.scope);
+}
+
 function reportInstructionDiagnostics(
   ctx: ExtensionContext,
   config: EffectiveConfig,
@@ -173,6 +394,25 @@ function reportInstructionDiagnostics(
     }
     ctx.ui.notify(
       `Directory instructions (${diagnostic.code}, read ${toolCallId}): ${diagnostic.message}`,
+      diagnostic.level === "error" ? "error" : "warning",
+    );
+  }
+}
+
+function reportRuleDiagnostics(
+  ctx: ExtensionContext,
+  config: EffectiveConfig,
+  diagnostics: readonly Diagnostic[],
+): void {
+  if (!config.ui.showWarnings || !ctx.hasUI) {
+    return;
+  }
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.level === "info") {
+      continue;
+    }
+    ctx.ui.notify(
+      `Additive rule packs (${diagnostic.code}): ${diagnostic.message}`,
       diagnostic.level === "error" ? "error" : "warning",
     );
   }

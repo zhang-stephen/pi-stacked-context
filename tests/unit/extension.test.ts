@@ -4,12 +4,16 @@ import { describe, it } from "vitest";
 import extension from "../../src/index.js";
 
 describe("extension entry point", () => {
-  it("registers the resource and instruction handlers when Pi loads the factory", () => {
+  it("registers the resource handlers and the rule tool when Pi loads the factory", () => {
     const registeredEvents: string[] = [];
+    const registeredTools: string[] = [];
     const api = {
       on(event: string) {
         registeredEvents.push(event);
         return () => undefined;
+      },
+      registerTool(tool: { name: string }) {
+        registeredTools.push(tool.name);
       },
     } as unknown as ExtensionAPI;
 
@@ -23,5 +27,6 @@ describe("extension entry point", () => {
       "context",
       "tool_result",
     ]);
+    assert.deepEqual(registeredTools, ["stacked_context_rules"]);
   });
 });

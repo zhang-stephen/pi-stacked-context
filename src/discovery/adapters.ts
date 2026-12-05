@@ -38,6 +38,38 @@ export interface GlobFailure {
   readonly code: string | null;
 }
 
+/**
+ * One glob crawl's filesystem port and the directories its crawl could not
+ * read. Without it a readdir failure is silently swallowed by the crawler.
+ */
+export interface GlobRuntime {
+  readonly readdir: typeof nodeReaddir;
+  unreadableDirectories(): UnreadableDirectory[];
+}
+
+/**
+ * Wraps a real or injected readdir so a crawl's per-directory failures are
+ * recorded with their native error code instead of disappearing.
+ */
+export function createGlobRuntime(readdir: ReadDirectory = nodeReaddir): GlobRuntime {
+  const unreadableDirectories: UnreadableDirectory[] = [];
+  const recording: ReadDirectory = (directory, options, callback) => {
+    readdir(directory, options, (error, entries) => {
+      if (error) {
+        unreadableDirectories.push({
+          directory: path.resolve(directory),
+          code: nativeErrorCode(error),
+        });
+      }
+      callback(error, entries ?? []);
+    });
+  };
+  return {
+    readdir: recording as unknown as typeof nodeReaddir,
+    unreadableDirectories: () => sortUnreadable([...unreadableDirectories]),
+  };
+}
+
 export interface ProjectAdapterMatchInput {
   readonly pattern: string;
   readonly workspaceRoot: string;
@@ -114,23 +146,7 @@ export async function matchProjectAdapterCandidates(
     return { candidates: [], unsafePattern, failure: null, unreadableDirectories: [] };
   }
 
-  const unreadableDirectories: UnreadableDirectory[] = [];
-  const baseReaddir = input.readdir ?? nodeReaddir;
-  const recordingReaddir = ((
-    directory: string,
-    options: { withFileTypes: true },
-    callback: (error: NodeJS.ErrnoException | null, entries: Dirent[]) => void,
-  ): void => {
-    baseReaddir(directory, options, (error, entries) => {
-      if (error) {
-        unreadableDirectories.push({
-          directory: path.resolve(directory),
-          code: nativeErrorCode(error),
-        });
-      }
-      callback(error, entries ?? []);
-    });
-  }) as unknown as typeof nodeReaddir;
+  const runtime = createGlobRuntime(input.readdir);
 
   let matches: string[];
   try {
@@ -142,7 +158,7 @@ export async function matchProjectAdapterCandidates(
       dot: true,
       expandDirectories: false,
       ignore: [...input.ignorePatterns],
-      fs: { readdir: recordingReaddir },
+      fs: { readdir: runtime.readdir },
     });
   } catch (error) {
     if (error instanceof Error) {
@@ -150,7 +166,7 @@ export async function matchProjectAdapterCandidates(
         candidates: [],
         unsafePattern: null,
         failure: { message: error.message, code: nativeErrorCode(error) },
-        unreadableDirectories: sortUnreadable(unreadableDirectories),
+        unreadableDirectories: runtime.unreadableDirectories(),
       };
     }
     throw error;
@@ -164,7 +180,7 @@ export async function matchProjectAdapterCandidates(
     candidates,
     unsafePattern: null,
     failure: null,
-    unreadableDirectories: sortUnreadable(unreadableDirectories),
+    unreadableDirectories: runtime.unreadableDirectories(),
   };
 }
 

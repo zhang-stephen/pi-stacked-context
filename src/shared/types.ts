@@ -69,3 +69,15 @@ export interface Workspace {
   trusted: boolean;
   matchedRootPattern?: string;
 }
+
+/**
+ * Normative status vocabulary for extension tool results. `budget_exceeded` is
+ * the budget failure status: a resource is never truncated into a body that
+ * claims to be complete.
+ */
+export type ResourceToolStatus =
+  | "current"
+  | "not-active"
+  | "budget_exceeded"
+  | "invalid-reference"
+  | "invalid-input";

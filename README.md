@@ -1,11 +1,11 @@
 # pi-stacked-context
 
-`pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses.
+`pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses and adds directory-scoped instructions and additive rule packs.
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
-**Milestone status.** Configured skill discovery, its shared configuration layer, and directory instructions are implemented in `master`.
-Additive rule packs, the settings dialog, and the operational commands are not released yet; see the support matrix below.
-The npm registry currently serves `pi-stacked-context@1.0.0` with skill discovery, so directory instructions arrive in the next release-please release.
+**Milestone status.** Configured skill discovery, its shared configuration layer, directory instructions, and additive rule packs are implemented in `master`.
+The settings dialog and the operational commands are not released yet; see the support matrix below.
+The npm registry currently serves `pi-stacked-context@1.1.0` with skill discovery and directory instructions, so additive rule packs arrive in the next release-please release.
 
 ## Install
 
@@ -63,6 +63,68 @@ The complete chain for one read result is accepted or rejected as one unit, so a
 Oversized content produces a diagnostic that names the source, the exceeded limit, and the actual byte count, and it is never silently truncated.
 Pruned additions stop counting toward the visible limit while their cached snapshots remain available for a later re-addition.
 
+## Additive rule packs
+
+Rules under `.agents/rules` and `.claude/rules` are additive Markdown guidance that may apply at different depths.
+The extension discovers them from the workspace root through a target directory and exposes each scope's complete pack through a stable reference.
+
+- `.agents/rules/**/*.md` and `.claude/rules/**/*.md` are discovered recursively for every directory from the workspace root through the target directory, including ancestors above the session cwd.
+- Files are sorted by normalized workspace-relative path; the order is deterministic and is not priority.
+- Files with `paths:` conditional frontmatter are detected from text and skipped, because their scope semantics belong to another harness.
+- `SYSTEM.md`, `APPEND_SYSTEM.md`, `AGENTS.md`, `AGENTS.override.md`, and `CLAUDE.md` are never rule sources.
+- The scope is the normalized workspace-relative target directory (`A/B/C`), and its reference is `scope_` plus a hash prefix of that scope.
+- The reference depends only on the scope, so content refresh cannot change it.
+- A scope is activated at session start for the cwd and after a successful `read`, `write`, `edit`, or `ls` target inside cwd.
+- Shell commands never activate rule packs.
+- Files sharing a parent directory share one scope, one bundle, and one pointer; a sibling directory produces its own scope.
+- Activation emits one body-free custom pointer per scope and leaves that scope's bundle unchanged until compaction or reload reconciles it.
+
+Pointer format:
+
+```markdown
+# Scoped additive rule pack available
+
+Scope: A/B/C
+Scope-Ref: scope_7f3a91c2...
+
+Call stacked_context_rules with this Scope-Ref before relying on this
+rule pack. A pruner summary is not a substitute for the complete bundle.
+```
+
+### Loading and recovery
+
+`stacked_context_rules` accepts exactly one selector:
+
+| Selector | Behavior |
+| --- | --- |
+| `scopeRef` | Return the complete current bundle for an active reference |
+| `directory` | Return the complete current bundle for an active workspace-relative scope label |
+| `listActive` | List active references, scopes, and content hashes without bodies |
+
+The result lists the scope, reference, content hash, and every applicable source with its path and content.
+The body is a normal tool result, so `pi-context-prune` may summarize or remove it while the pointer and the assistant tool-call arguments remain.
+Repeating the same call returns the complete current bundle once and never triggers automatic reinsertion.
+Pruned bodies are recoverable, not guaranteed visible on every request.
+
+### Refresh and lifecycle
+
+- Ordinary source edits never refresh an active bundle, so a cached bundle remains stable during a session.
+- Compaction and the native `/reload` command re-read active scopes, remove deleted sources, add new sources, recompute the content hash, and keep every scope reference stable.
+- Pointer reconciliation after compaction only re-emits pointers whose messages the rebuilt context dropped.
+- Resume, fork, and tree navigation restore only the selected branch's bundles and pointers.
+- Rule state is persisted separately from instruction state through branch-local session entries.
+
+### Rule budgets
+
+The complete bundle for one scope is limited by `rules.maxBundleBytes`, 65536 bytes by default.
+The limit measures the canonical source list and content, not the surrounding labels.
+An oversized bundle returns `budget_exceeded` with the scope, actual size, limit, and sources, and it never returns a partial body.
+Adjust `rules.maxBundleBytes` or the ignore configuration and reload to recover.
+
+Scope labels are soft model guidance.
+The extension never detects semantic conflicts, ranks sources, or declares that a deeper scope overrides a broader one.
+Rule files are text and are never executed; recursive discovery does not follow directory symlinks and skips sources that resolve outside the workspace.
+
 ## Zero configuration
 
 With no settings files the extension uses four built-in adapters.
@@ -87,6 +149,7 @@ Project patterns are evaluated from the nearest workspace marker, not from the c
 - A marker may be a file or a directory, so worktrees and submodules work.
 - An empty list disables the upward search and keeps discovery at the session cwd.
 - Patterns identify a marker basename; absolute paths, separators, `..`, and wildcard-only patterns such as `*`, `**`, or `?*` are rejected.
+- Rule discovery uses the same root, so nothing above it is imported.
 
 With root `repo` and cwd `repo/A/B`, `.claude` matches only `repo/.claude` while `**/.claude` matches `.claude` at every depth below `repo`.
 
@@ -96,6 +159,7 @@ Project scans always skip `.git`, `node_modules`, `dist`, `build`, `out`, `targe
 `discovery.additionalIgnorePaths` appends workspace-relative directory patterns for generated or vendor trees, and it cannot remove a built-in ignore.
 Ignore and adapter patterns must contain literal path text and must not start with `!`, so a wildcard-only or negated entry cannot prune the whole scan.
 Directory symlinks are never followed during project scans, so recursive cycles cannot hang discovery and project candidates that resolve outside the workspace are skipped.
+Rule scans skip the same built-in directory names at any depth and never follow directory symlinks.
 Explicit user-level global directories may resolve through symlinks.
 
 ## Configuration
@@ -147,6 +211,7 @@ Project settings cannot raise a global budget, re-enable a disabled feature, or 
 
 Native `/reload` reconstructs configuration and candidates from disk.
 It also clears cached instruction snapshots and their visible bookkeeping, and persists a reset generation, so the next read captures current source content and a resume that follows reload cannot restore replaced snapshots.
+Active rule scopes are re-read with stable references, and their pointers are reconciled against the rebuilt transcript.
 There is no extension reload command and no filesystem watcher; every discovery pass recomputes its result, so added directories appear and removed directories disappear after reload.
 
 ## Diagnostics
@@ -154,7 +219,8 @@ There is no extension reload command and no filesystem watcher; every discovery 
 Each discovery pass collects diagnostics for settings problems, adapter values, workspace root and ignore policy, unreadable scan directories, missing or unreadable candidates, glob evaluation failures, duplicates, and candidates outside the workspace.
 Sensitive environment values are never printed; a missing variable is reported by name only.
 Instruction handling adds diagnostics for the native versus extension-managed range, the selected candidate per directory, content hashes and the compact/reload generation, re-additions caused by lost visibility, and rejected atomic additions with budget usage.
-Warnings and errors raised while handling a read are also shown to the user when `ui.showWarnings` is enabled.
+Rule handling adds diagnostics for the workspace root and scope, the scope reference and content hash, every selected source, skipped conditional files, unreadable rule directories or outside-workspace sources, and budget failures.
+Warnings and errors raised while handling a tool result are also shown to the user when `ui.showWarnings` is enabled.
 A read-only `/stacked-context status` command that renders these diagnostics is not released yet.
 
 ## Support matrix
@@ -163,8 +229,8 @@ A read-only `/stacked-context status` command that renders these diagnostics is 
 | --- | --- |
 | Configured skill discovery (`resources_discover` / `skillPaths`) | Released in the `1.0.0` milestone |
 | Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
-| Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Implemented in `master`, next release |
-| Additive rule packs (`.agents/rules`, `.claude/rules`) | Not yet released |
+| Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
+| Additive rule packs (`.agents/rules`, `.claude/rules`) | Implemented in `master`, next release |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain` | Not yet released |
 | Settings dialog and provenance display | Not yet released |
 | Repository text policy check (`npm run check:text`) | Available for contributors |

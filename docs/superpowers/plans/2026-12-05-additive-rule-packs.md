@@ -1,7 +1,7 @@
 ---
 title: Additive Rule Packs
 status: in-progress
-progress: 0/1
+progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
 
@@ -16,13 +16,13 @@ Read the parent plan global constraints, shared interfaces, authorization bounda
 - Test: `tests/unit/rules.test.ts`, `tests/unit/rule-budgets.test.ts`, `tests/integration/rules.test.ts`, `tests/integration/rule-prune.test.ts`
 - Track: this plan, the parent plan, and `docs/superpowers/STATUS.md`
 
-- [ ] **Step 1: Verify tool registration, custom pointer, and structured-operation APIs**
+- [x] **Step 1: Verify tool registration, custom pointer, and structured-operation APIs**
 
 Inspect Pi declarations for `registerTool`, custom messages, read/write/edit/list result events, compaction/reload, and branch restoration.
 Reuse Task 2 persistence and Task 1 workspace discovery without reusing instruction visibility logic.
 Stop if stable custom pointers or normal prunable tool results cannot be implemented through supported APIs.
 
-- [ ] **Step 2: Write failing rule discovery, bundle, retrieval, and prune tests**
+- [x] **Step 2: Write failing rule discovery, bundle, retrieval, and prune tests**
 
 Define:
 
@@ -52,7 +52,7 @@ export interface RuleState {
 }
 
 export interface RuleToolResult {
-  status: "current" | "not-active" | "budget-exceeded" | "invalid-reference" | "invalid-input";
+  status: "current" | "not-active" | "budget_exceeded" | "invalid-reference" | "invalid-input";
   text: string;
   diagnostics: Diagnostic[];
 }
@@ -80,7 +80,7 @@ Assert a complete bundle includes every applicable source once and preserves all
 `tests/integration/rule-prune.test.ts` simulates the verified prune lifecycle: pointer custom message and assistant tool-call arguments remain, full tool body is removed, no automatic body restoration occurs, and repeating the same call returns the complete current bundle once.
 Test ordinary edits do not refresh; compact/reload re-read sources, add/remove sources, change content hash, preserve scope reference, and emit no full body.
 
-- [ ] **Step 3: Run rule tests and verify RED**
+- [x] **Step 3: Run rule tests and verify RED**
 
 ```bash
 npx vitest run tests/unit/rules.test.ts tests/unit/rule-budgets.test.ts tests/integration/rules.test.ts tests/integration/rule-prune.test.ts
@@ -88,7 +88,7 @@ npx vitest run tests/unit/rules.test.ts tests/unit/rule-budgets.test.ts tests/in
 
 Expected: FAIL because rule modules are absent.
 
-- [ ] **Step 4: Implement discovery, canonical bundles, activation, and retrieval**
+- [x] **Step 4: Implement discovery, canonical bundles, activation, and retrieval**
 
 Implement the interfaces from Step 2.
 Use Task 1 root and ignore handling and avoid recursive symlink traversal.
@@ -97,18 +97,18 @@ Emit one body-free pointer per active scope until compact/reload/branch reconcil
 Register `stacked_context_rules` with the exact three input modes and return normal tool-result bodies.
 Persist scope, full hash, content hash, source identities/content, active state, and revision by branch.
 
-- [ ] **Step 5: Implement refresh and pointer reconciliation**
+- [x] **Step 5: Implement refresh and pointer reconciliation**
 
 On compact and `/reload`, re-read active sources, recompute canonical content and content hashes, preserve stable scope references, persist revisions, and reconcile pointers.
 Never auto-inject a rule body after refresh or pruning.
 One invalid bundle or unreadable source produces diagnostics without disabling skills or instructions.
 
-- [ ] **Step 6: Run focused and full tests**
+- [x] **Step 6: Run focused and full tests**
 
 Run the Step 3 command and then `npm run check`.
 Expected: all rules and prior-resource tests pass, including ancestor boundaries, sibling exclusion, same-directory reuse, prune recovery, stable scope references, refresh, and atomic budget errors.
 
-- [ ] **Step 7: Update README and tracking, then run release gates**
+- [x] **Step 7: Update README and tracking, then run release gates**
 
 Document rule source directories, scope activation, pointer format, all three tool modes, explicit recovery after pruning, refresh behavior, budgets, skipped conditional files, and soft scope semantics.
 Update the support matrix to mark rules released and operational commands pending.
@@ -116,11 +116,11 @@ Mark Steps 1-8 complete in this milestone plan and set its `progress: 1/1`. Set 
 Leave release steps unchecked. The Step 8 checkbox becomes true when its commit lands.
 Run the full release gates and inspect results.
 
-- [ ] **Step 8: Commit the functional milestone**
+- [x] **Step 8: Commit the functional milestone**
 
 ```bash
 git add src tests README.md docs/superpowers/plans docs/superpowers/STATUS.md
-git commit -m "feat: add scoped additive rule packs"
+git commit -m "feat: add additive rule packs"
 ```
 
 - [ ] **Step 9: Push and validate the release-please PR**
