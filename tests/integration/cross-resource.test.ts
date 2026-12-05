@@ -541,6 +541,55 @@ describe("diagnostic notification hygiene", () => {
     );
   });
 
+  it("emits one rules summary for a multi-scope reload and compaction", async () => {
+    const fixture = await createFixture();
+    await writeSettings(fixture, { version: 1, rules: { maxBundleBytes: 1 } }, null);
+    const secondScope = path.join(fixture.cwd, "E");
+    await mkdir(path.join(secondScope, ".agents", "rules"), { recursive: true });
+    await writeFile(
+      path.join(secondScope, ".agents", "rules", "rule.md"),
+      "# E rule\nprefer docs\n",
+    );
+    await writeFile(path.join(secondScope, "file.py"), "print('e')\n");
+
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd, true, [], true);
+    await start(api, ctx);
+    await readFile(api, ctx, fixture.target, "call-1");
+    await readFile(api, ctx, path.join(secondScope, "file.py"), "call-2");
+    assert.equal(ctx.notifications.length, 2, "single-scope tool results keep one summary each");
+
+    const branch = branchFrom(api);
+    const reloadCtx = createContext(fixture.cwd, true, branch, true);
+    await api.emit("resources_discover", { cwd: fixture.cwd, reason: "reload" }, reloadCtx);
+    await api.emit("session_start", { reason: "reload" }, reloadCtx);
+    assert.equal(
+      reloadCtx.notifications.length,
+      1,
+      "a reload that refreshes two failing scopes emits one rules summary",
+    );
+    assert.match(
+      reloadCtx.notifications[0]?.message ?? "",
+      /^Stacked context rule packs: 2 errors \(budget_exceeded\)/,
+    );
+
+    await api.emit("session_compact", {}, reloadCtx);
+    assert.equal(
+      reloadCtx.notifications.length,
+      2,
+      "a compaction that refreshes two failing scopes adds one rules summary",
+    );
+
+    await readFile(api, reloadCtx, fixture.target, "call-3");
+    await readFile(api, reloadCtx, path.join(secondScope, "file.py"), "call-4");
+    assert.equal(
+      reloadCtx.notifications.length,
+      2,
+      "unchanged repeats of an already active scope stay silent",
+    );
+  });
+
   it("records diagnostics without notifying when showWarnings is disabled", async () => {
     const fixture = await createFixture();
     await writeSettings(

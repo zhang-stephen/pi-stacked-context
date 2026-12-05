@@ -313,6 +313,7 @@ async function rebuildRuleState(
     if (cwdScope !== null && !scopes.has(cwdScope)) {
       scopes.set(cwdScope, null);
     }
+    const changedDiagnostics: Diagnostic[] = [];
     for (const [scope, previousBundle] of scopes) {
       const activation =
         previousBundle === null
@@ -324,8 +325,14 @@ async function rebuildRuleState(
               config,
               previous: previousBundle,
             });
-      reportRuleDiagnostics(pi, ctx, config, diagnosticsState, activation.diagnostics);
+      collectChangedRuleDiagnostics(
+        pi,
+        diagnosticsState,
+        changedDiagnostics,
+        activation.diagnostics,
+      );
     }
+    notifyChangedRuleDiagnostics(ctx, config, changedDiagnostics);
   }
 
   // A session without any rule state writes nothing, so rule lifecycle entries
@@ -353,6 +360,7 @@ async function refreshRuleStateAfterCompaction(
   resetRuleState(state);
   if (config.rules.enabled) {
     const workspace = await findWorkspaceRoot(cwd, config.discovery.rootPatterns);
+    const changedDiagnostics: Diagnostic[] = [];
     for (const bundle of previous) {
       const activation = await refreshRuleScope({
         root: workspace.root,
@@ -361,8 +369,14 @@ async function refreshRuleStateAfterCompaction(
         config,
         previous: bundle,
       });
-      reportRuleDiagnostics(pi, ctx, config, diagnosticsState, activation.diagnostics);
+      collectChangedRuleDiagnostics(
+        pi,
+        diagnosticsState,
+        changedDiagnostics,
+        activation.diagnostics,
+      );
     }
+    notifyChangedRuleDiagnostics(ctx, config, changedDiagnostics);
   }
 
   if (previous.length > 0) {
@@ -458,7 +472,37 @@ function reportRuleDiagnostics(
   diagnosticsState: DiagnosticsState,
   diagnostics: readonly Diagnostic[],
 ): void {
-  recordAndReportDiagnostics(pi, ctx, config, diagnosticsState, "rules", diagnostics);
+  const changed: Diagnostic[] = [];
+  collectChangedRuleDiagnostics(pi, diagnosticsState, changed, diagnostics);
+  notifyChangedRuleDiagnostics(ctx, config, changed);
+}
+
+/**
+ * Records one rules pass and collects the diagnostics that formed a new
+ * snapshot. A loop over several scopes is one processing event, so it collects
+ * across the whole loop and notifies once instead of once per scope.
+ */
+function collectChangedRuleDiagnostics(
+  pi: ExtensionAPI,
+  state: DiagnosticsState,
+  changed: Diagnostic[],
+  diagnostics: readonly Diagnostic[],
+): void {
+  if (recordResourceDiagnostics(pi, state, "rules", diagnostics)) {
+    changed.push(...diagnostics);
+  }
+}
+
+/** At most one summary for the rules diagnostics a processing event recorded. */
+function notifyChangedRuleDiagnostics(
+  ctx: ExtensionContext,
+  config: EffectiveConfig,
+  changed: readonly Diagnostic[],
+): void {
+  if (changed.length === 0) {
+    return;
+  }
+  notifyDiagnosticSummary(ctx, config.ui.showWarnings, "rules", changed);
 }
 
 /**
