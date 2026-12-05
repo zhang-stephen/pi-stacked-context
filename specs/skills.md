@@ -52,73 +52,52 @@ The extension does not assume that every child of a skill root is valid. Pi deci
 
 ### Workspace root
 
-The nearest ancestor of the session cwd containing `.git` or `.repo`, whether that marker is a file or directory. If no such ancestor exists, the session cwd is the workspace root.
+The nearest ancestor selected by `discovery.rootPatterns`, defaulting to `.git` and `.repo` markers. If no marker matches, session cwd is the workspace root. See `specs/configuration.md`.
 
-Project discovery starts at this root rather than at cwd. Consequently, skill roots in cwd's ancestors are included, while discovery never crosses the nearest repository marker.
+Project discovery starts at this root rather than at cwd. Consequently, skill roots in cwd's ancestors are included, while discovery never crosses the selected repository marker.
 
 ### Project skill root
 
-A directory matching one of these forms inside the workspace:
+A directory produced by an adapter's workspace-root-anchored `project` pattern.
 
-```text
-<directory>/.agents/skills
-<directory>/.claude/skills
-```
-
-Matching directories MAY occur at multiple depths, including the workspace root and nested modules.
+Default patterns such as `**/.agents` and `**/.claude` match the harness directories at any depth; the adapter then appends `skills` unless the matched basename is already `skills`.
 
 ## 6. Directory adapters
 
-Adapters are declarative directory templates, not harness behavior emulators.
+Adapters are declarative path/pattern entries, not harness behavior emulators. Their complete schema, built-in values, layering, disabling semantics, and security rules are defined in `specs/configuration.md`.
 
-### 6.1 User-level candidates
+Each adapter supports:
 
-The initial adapter set includes:
-
-| Adapter | Candidate directories |
-| --- | --- |
-| Claude | `~/.claude/skills` |
-| OpenCode | `~/.config/opencode/skills` |
-| DSH | `${DSH_HOME:-~/.dsh}/skills` |
-| Codex / shared agents | `$HOME/.agents/skills` |
-| DSH shared-agents override | `${DSH_AGENTS_HOME:-$HOME/.agents}/skills` |
-
-Environment variables are expanded locally. Missing directories are ignored without warnings.
-
-The table is an allowlist of locations to inspect, not a claim that Pi and the source harness interpret their contents identically.
-
-### 6.2 Project candidates
-
-Recursively locate:
-
-```text
-.agents/skills
-.claude/skills
+```ts
+{
+  global?: string | null;  // one user-level directory
+  project?: string | null; // workspace-root-anchored glob
+}
 ```
 
-below the workspace root, including candidates in deeply nested modules and ancestors above the session cwd.
+Both global and trusted project settings may define either field. A missing field inherits, while null or a blank string disables that channel.
 
-For example, with cwd `repo/A/B`, discovery includes existing roots at `repo/.claude/skills`, `repo/A/.agents/skills`, and `repo/A/B/C/.claude/skills`. It is not limited to `repo/A/B` and its descendants.
+The default adapters cover shared agents, Claude, OpenCode, and DSH directories. Custom adapter names add directory discovery only.
+
+For every resolved or matched directory, the adapter uses it directly when its basename is `skills`; otherwise it appends one `skills` child. Thus `.claude` and `.claude/skills` are both accepted without producing `skills/skills`.
+
+Project patterns are anchored at workspace root even when cwd is deeply nested. For example, `.claude` matches only the root harness directory, while `**/.claude` includes the root and every nested module.
 
 Pi already discovers some `.agents/skills` locations itself. The extension does not need to reproduce or filter Pi's native discovery; physical-path deduplication by either layer must not change skill semantics.
-
-### 6.3 Additional candidates
-
-An extension configuration MAY provide additional literal skill-root paths and disable built-in adapters. Additional paths are treated exactly like built-in paths after expansion and validation.
 
 ## 7. Discovery algorithm
 
 For each `resources_discover` event:
 
-1. Read the event cwd and determine the workspace root.
-2. Expand user-level and additional path candidates.
-3. Enumerate nested project candidates.
-4. Discard candidates that do not exist or are not readable directories.
-5. Resolve each remaining candidate with `realpath` where possible.
-6. Normalize path separators and platform-specific case behavior for comparison.
-7. Deduplicate candidates by normalized physical path.
+1. Read the event cwd and determine the workspace root using configured root patterns.
+2. Expand enabled global adapter paths and resolve them with `node:path`.
+3. Match enabled project adapter globs with the selected maintained glob library.
+4. Append `skills` only when the resolved or matched basename is not already `skills`.
+5. Discard candidates that do not exist or are not readable directories.
+6. Resolve each remaining candidate with `realpath` where possible.
+7. Deduplicate candidates using Node/native platform path semantics.
 8. Sort the resulting paths deterministically.
-9. Return them as `skillPaths`.
+9. Return native platform paths as `skillPaths`.
 
 Sorting is for reproducibility only and MUST NOT be documented as skill-name precedence.
 
@@ -128,6 +107,7 @@ No skill files are read by this algorithm.
 
 The project scan MUST:
 
+- Use the shared glob implementation and ignore configuration from `specs/configuration.md` rather than a custom matcher.
 - Stay inside the workspace root.
 - Skip `.git` and common dependency/build directories, including `node_modules`, `dist`, `build`, `out`, `target`, `coverage`, `.next`, and `.turbo`.
 - Support configurable additional ignored directory names or workspace-relative paths.

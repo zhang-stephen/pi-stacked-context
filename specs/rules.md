@@ -53,7 +53,7 @@ The extension does not automatically reinsert pruned rule bodies.
 
 ### Workspace root
 
-The nearest ancestor of session cwd containing `.git` or `.repo`, whether the marker is a file or directory. If no marker exists, session cwd is the workspace root.
+The nearest ancestor selected by `discovery.rootPatterns`, defaulting to `.git` and `.repo` markers. If no marker matches, session cwd is the workspace root. Root selection and configuration are defined in `specs/configuration.md`.
 
 The nearest marker wins when nested markers exist. Discovery never crosses that root.
 
@@ -345,8 +345,10 @@ On resume, fork, or tree navigation, restore only state belonging to the selecte
 Default limit:
 
 ```text
-64 KiB per rule bundle, configurable
+64 KiB per rule bundle
 ```
+
+The effective value follows the layered budget rules in `specs/configuration.md`.
 
 A bundle exceeding the limit returns an explicit `budget_exceeded` response identifying the scope, size, and sources.
 

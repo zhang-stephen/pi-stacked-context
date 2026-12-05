@@ -83,7 +83,7 @@ Instruction files are not additive rule packs and are not returned by `stacked_c
 
 ### Workspace root
 
-The nearest ancestor of session cwd containing `.git` or `.repo`, whether the marker is a file or directory. If no marker exists, session cwd is the workspace root.
+The nearest ancestor selected by `discovery.rootPatterns`, defaulting to `.git` and `.repo` markers. If no marker matches, session cwd is the workspace root. Root selection and configuration are defined in `specs/configuration.md`.
 
 ### Target directory
 
@@ -247,7 +247,7 @@ Default limits for extension-added instruction text:
 | Complete addition to one read result | 64 KiB |
 | Aggregate model-visible extension additions | 64 KiB |
 
-All are configurable. Native Pi context is reported separately.
+All are configurable through the layered budget rules in `specs/configuration.md`. Native Pi context is reported separately.
 
 ### Atomic additions
 
