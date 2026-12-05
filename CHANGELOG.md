@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.1.0...pi-stacked-context-v1.2.0) (2026-12-05)
+
+
+### Features
+
+* add additive rule packs ([aa64368](https://github.com/zhang-stephen/pi-stacked-context/commit/aa643689fa80a56f3d38a9a43c5d56a54432664b))
+
+
+### Bug Fixes
+
+* handle Windows rule path aliases ([3876bc4](https://github.com/zhang-stephen/pi-stacked-context/commit/3876bc4c1249066479109b3b34c861c675361818))
+
 ## [1.1.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.0.0...pi-stacked-context-v1.1.0) (2026-12-05)
 
 
