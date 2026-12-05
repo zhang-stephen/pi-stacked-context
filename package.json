@@ -1,7 +1,7 @@
 {
   "name": "pi-stacked-context",
   "version": "0.0.0",
-  "description": "Pi extension for cross-harness skills and directory-scoped context (placeholder bootstrap release)",
+  "description": "Pi extension that discovers cross-harness skill roots and applies layered global and project settings",
   "type": "module",
   "main": "src/index.ts",
   "sideEffects": false,
@@ -36,21 +36,27 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
+    "check:text": "node scripts/check-text.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+    "check": "npm run check:text && npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.8.0"
+    "@earendil-works/pi-coding-agent": "*"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.0.0",
     "@earendil-works/pi-coding-agent": "^1.8.0",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "pi-extension-settings-tui": "^0.9.1",
+    "tinyglobby": "^0.2.17"
   }
 }

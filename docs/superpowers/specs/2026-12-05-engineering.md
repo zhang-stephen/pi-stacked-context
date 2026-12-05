@@ -1,6 +1,6 @@
 ---
 title: Engineering and Contribution Standards
-status: approved
+status: in-progress
 plan: ../plans/2026-12-05-resource-pipelines.md
 ---
 
@@ -23,7 +23,7 @@ Behavioral requirements remain owned by the resource specifications:
 ## 2. Runtime and package model
 
 - Node.js: `>=22.19.0`, matching the verified Pi runtime requirement.
-- Pi: `@earendil-works/pi-coding-agent >=1.8.0` for the API baseline.
+- Pi: `@earendil-works/pi-coding-agent >=1.8.0` for the API and local development baseline; the published peer manifest range must be `*` because Pi supplies this host package (see section 6).
 - Language: TypeScript with ECMAScript modules.
 - Package manager: npm with a committed `package-lock.json`.
 - Extension entry: `src/index.ts` with the default export required by Pi.
@@ -153,6 +153,10 @@ Expected dependencies:
 - `pi-extension-settings-tui` for settings schema, persistence, and dialog.
 - A maintained glob implementation such as `tinyglobby`, selected after API/platform review.
 - Pi packages as peer/development dependencies according to their runtime role.
+
+Host-provided packages such as `@earendil-works/pi-coding-agent` are peer dependencies with the `"*"` range required by the official Pi package manifest rules, and they are never bundled.
+The `>=1.8.0` API baseline is declared by the `^1.8.0` devDependency, so local typechecking, tests, and packaging run against an installation that satisfies that floor.
+That floor is a development expectation, not a published install gate: Pi resolves the host package itself.
 
 Rules:
 

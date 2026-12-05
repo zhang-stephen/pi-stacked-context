@@ -1,6 +1,6 @@
 ---
 title: Configuration, Layering, and Shared Discovery
-status: approved
+status: in-progress
 plan: ../plans/2026-12-05-resource-pipelines.md
 ---
 
@@ -279,6 +279,8 @@ Project patterns must:
 
 - Be relative, not absolute filesystem paths or drive/UNC paths.
 - Not escape through `..`.
+- Not start with a glob negation `!`, which the glob library routes to the ignore list.
+- Contain literal path text: a pattern whose text is only wildcards and classes, such as `**` or `?*`, is rejected because it matches every directory.
 - Match directories only.
 - Include dot-directories needed by the adapter.
 - Avoid following directory symlinks during recursive discovery.
@@ -336,6 +338,7 @@ Algorithm:
 Root patterns match marker basenames, not arbitrary paths. They may use glob syntax but must not contain path separators, absolute paths, or `..`.
 
 Overly broad patterns such as a lone `*` are rejected with diagnostics.
+A pattern is overly broad when removing the `*` and `?` wildcards leaves no letter or digit, which rejects `*`, `**`, `?*`, `[!.]*`, and `{,.*}*` while accepting the default `{.git,.repo}` alternation.
 
 `.git` may be a file or directory, supporting worktrees and submodules. `.repo` receives the same file-or-directory treatment.
 
@@ -358,6 +361,7 @@ coverage
 ```
 
 `additionalIgnorePaths` adds repository-relative directory patterns for generated or vendor trees.
+An additional ignore pattern must contain literal path text and must not start with a glob negation `!`; otherwise it is rejected with a diagnostic instead of pruning the whole scan.
 
 Ignore matching uses the selected glob library and native paths. It does not involve user-written shell commands.
 

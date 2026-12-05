@@ -1,7 +1,7 @@
 ---
 title: Configured Skill Discovery
 status: in-progress
-progress: 0/1
+progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
 
@@ -16,10 +16,10 @@ Read the parent plan global constraints, shared interfaces, authorization bounda
 - Create: `src/shared/types.ts`, `src/shared/diagnostics.ts`, `src/skills/discover.ts`
 - Create: `scripts/check-text.mjs`
 - Modify: `src/index.ts`, `package.json`, `package-lock.json`, `README.md`
-- Test: `tests/unit/config.test.ts`, `tests/unit/roots.test.ts`, `tests/unit/skills.test.ts`, `tests/unit/text-policy.test.ts`, `tests/unit/docs.test.ts`, `tests/integration/skills.test.ts`
-- Track: this plan, the parent plan, all related specs, and `docs/superpowers/STATUS.md`
+- Test: `tests/unit/config.test.ts`, `tests/unit/roots.test.ts`, `tests/unit/skills.test.ts`, `tests/unit/text-policy.test.ts`, `tests/unit/docs.test.ts`, `tests/unit/extension.test.ts`, `tests/integration/skills.test.ts`
+- Track: this plan, the parent plan, the main, configuration, skills, and engineering specs, and `docs/superpowers/STATUS.md`
 
-- [ ] **Step 1: Verify external APIs and add direct dependencies**
+- [x] **Step 1: Verify external APIs and add direct dependencies**
 
 Inspect the installed TypeScript declarations and README for `pi-extension-settings-tui`, `tinyglobby`, and Pi `resources_discover`.
 Confirm settings atomic persistence and Global/Project layering, glob options `absolute`, `onlyDirectories`, `followSymbolicLinks: false`, `dot: true`, and the event return field `skillPaths`.
@@ -34,7 +34,7 @@ npm install --save-dev yaml
 
 Add `check:text`: `node scripts/check-text.mjs` and include it in `npm run check` before format, lint, typecheck, and tests.
 
-- [ ] **Step 2: Write failing configuration, root, text-policy, and skills tests**
+- [x] **Step 2: Write failing configuration, root, text-policy, and skills tests**
 
 `tests/unit/config.test.ts` must pin:
 
@@ -77,7 +77,7 @@ repo/A/node_modules/ignored/.claude/skills
 With cwd `repo/A/B`, assert exactly the three non-ignored native physical paths, each once, independent of cwd depth.
 Also test `.claude/skills` does not become `skills/skills`, `.claude` matches only the root, `**/.claude` includes nested matches, `$HOME` and `${DSH_HOME:-~/.dsh}` expansion, global/project deduplication through `realpath`, missing/unreadable candidates, symlink cycles, no `SKILL.md` parsing, and reload returning a fresh array after additions/removals.
 
-- [ ] **Step 3: Run the new tests and verify RED**
+- [x] **Step 3: Run the new tests and verify RED**
 
 Run:
 
@@ -87,7 +87,7 @@ npx vitest run tests/unit/config.test.ts tests/unit/roots.test.ts tests/unit/tex
 
 Expected: FAIL because the modules and script do not exist. Do not proceed without observing the expected import/module failures.
 
-- [ ] **Step 4: Implement configuration and shared discovery**
+- [x] **Step 4: Implement configuration and shared discovery**
 
 Implement the shared interfaces exactly as listed above.
 Use built-in adapters `agents`, `claude`, `opencode`, and `dsh` with the raw defaults from `docs/superpowers/specs/2026-12-05-configuration.md`.
@@ -99,14 +99,13 @@ Collect diagnostics without printing sensitive environment values.
 Implement `validateText(bytes): Diagnostic[]` and the CLI in `scripts/check-text.mjs`.
 Allow ASCII, `\p{Script=Han}`, `\p{Extended_Pictographic}`, and emoji sequence components; reject CR, BOM, malformed UTF-8, and every other code point.
 
-- [ ] **Step 5: Implement the skills pipeline and Pi handoff**
+- [x] **Step 5: Implement the skills pipeline and Pi handoff**
 
 Export:
 
 ```ts
 export interface SkillDiscoveryInput {
   cwd: string;
-  trusted: boolean;
   config: EffectiveConfig;
 }
 
@@ -119,21 +118,25 @@ export interface SkillDiscoveryResult {
 export async function discoverSkillRoots(input: SkillDiscoveryInput): Promise<SkillDiscoveryResult>;
 ```
 
+The input carries no trust flag: project trust gates configuration loading, and discovery only scans the candidates the effective configuration produces.
+An optional `fileSystem` override lets tests simulate unreadable crawl directories and canonicalization failures that no portable fixture can produce.
+
 Use `tinyglobby` for project patterns and Node for all resulting paths.
 Do not read `SKILL.md`.
 In `src/index.ts`, register `resources_discover`, return a fresh `skillPaths` array, and let `/reload` reconstruct configuration and candidates naturally.
 Do not cache a previous result as authoritative and do not add a reload command.
 
-- [ ] **Step 6: Run focused tests and verify GREEN**
+- [x] **Step 6: Run focused tests and verify GREEN**
 
 Run the Step 3 command again.
 Expected: all configuration, root, text-policy, and skills tests pass.
 Run the full `npm run check`; expected: text policy, Biome, TypeScript, and all Vitest files pass.
 
-- [ ] **Step 7: Update README and tracking, then run release gates**
+- [x] **Step 7: Update README and tracking, then run release gates**
 
 Update `README.md` with installation, skills support, all four built-in adapters, zero-config behavior, project trust, root patterns, ignores, `/reload`, diagnostics, and a support matrix explicitly marking instructions, rules, and operational commands as not yet released.
-Change all related specs to `in-progress`.
+Change the main, configuration, skills, and engineering specs to `in-progress`.
+The instructions and rules specs stay `approved` until their own milestones start.
 Mark Steps 1-8 complete in this milestone plan and set its `progress: 1/1`. Set the parent plan's `progress: 1/4`.
 Leave release steps unchecked. The Step 8 checkbox becomes true when its commit lands and keeps the docs test consistent.
 
@@ -148,7 +151,7 @@ git diff --check
 
 Inspect the package file list and audit findings. Stop on unassessed vulnerabilities or unexpected package contents.
 
-- [ ] **Step 8: Commit the functional milestone**
+- [x] **Step 8: Commit the functional milestone**
 
 ```bash
 git add src scripts tests package.json package-lock.json README.md docs/superpowers/specs docs/superpowers/plans docs/superpowers/STATUS.md
