@@ -1,6 +1,6 @@
 ---
 date: 2026-12-06
-status: in-progress
+status: done
 title: Agent Skills Source Model Configuration
 spec: 2026-12-06-agent-skills-source-model.md
 progress: 1/1
@@ -30,4 +30,8 @@ Push the exact commit, require the four-job CI matrix, review the release-please
 
 ## Release Log
 
-Not released.
+Released as `2.0.0`.
+Functional commits ended at `8faa5ff94f56eacfe0c4ae797dbf2718a16000cc`; exact-SHA CI run `47554597680` passed the historical Ubuntu/Windows Node 22/24 matrix before the operator moved later milestones to Ubuntu-only Node 22/24/26.
+Release PR #6 was rebase-merged at `2026-12-05T18:36:48Z`, producing `e5dae4a80ff91bb446b405e7175a82a8cca79779`.
+Release run `47554756979` completed Trusted Publishing and GitHub release `pi-stacked-context-v2.0.0`.
+The tag points to `e5dae4a80ff91bb446b405e7175a82a8cca79779`; npm recorded `2.0.0` at `2026-12-05T18:41:41.110Z` and `latest` is `2.0.0`.

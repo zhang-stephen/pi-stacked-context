@@ -3,7 +3,7 @@ date: 2026-12-06
 status: in-progress
 title: Agent Skills Source Model Implementation Plan
 spec: 2026-12-06-agent-skills-source-model.md
-progress: 0/3
+progress: 1/3
 ---
 
 # Agent Skills Source Model Implementation Plan
@@ -20,7 +20,7 @@ Separate standard Agent Skills discovery from user-declared adapters, reduce not
 
 ## Milestones
 
-- [ ] `2026-12-06-agent-skills-source-model-config.md`: breaking source model and release `2.0.0`.
+- [x] `2026-12-06-agent-skills-source-model-config.md`: breaking source model and release `2.0.0`.
 - [ ] `2026-12-06-diagnostic-notification-hygiene.md`: diagnostics and compact status with release `2.1.0`.
 - [ ] `2026-12-06-adapter-settings-editor.md`: nested adapter settings, local draft acceptance, and the next minor release.
 
@@ -31,7 +31,8 @@ Separate standard Agent Skills discovery from user-declared adapters, reduce not
 - Use TDD: failing focused tests precede each behavior implementation.
 - Use small, coherent, buildable Conventional Commits with user-facing `feat` / `fix` subjects; release-please aggregates them into one readable version changelog per milestone.
 - Each milestone updates README and its plan checkboxes in its functional commits.
-- Releases are serial and use exact-SHA Ubuntu/Windows Node 22/24 push CI.
+- Releases are serial and use exact-SHA Ubuntu CI on Node 22, 24, and 26; the 2.0.0 Release Log preserves its earlier four-job Ubuntu/Windows Node 22/24 evidence.
+- Windows path behavior uses pure string unit tests and no Windows GitHub Actions runner.
 - Release PRs are controller-reviewed and merged only with `gh pr merge <release-pr> --rebase`.
 - Release-please owns versions, changelogs, tags, and release PRs.
 - Pi host peer dependencies remain `*`.
@@ -49,7 +50,9 @@ Record exact CI runs, release PRs, merge commits, tags, npm versions, and dist-t
 
 ### 2.0.0 Source Model
 
-Not released.
+Released from release commit `e5dae4a80ff91bb446b405e7175a82a8cca79779` through PR #6 and run `47554756979`.
+Exact-SHA candidate CI was run `47554597680`; tag `pi-stacked-context-v2.0.0` and npm `latest=2.0.0` are verified.
+
 
 ### 2.1.0 Diagnostics and Status
 

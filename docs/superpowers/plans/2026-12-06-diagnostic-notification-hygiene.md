@@ -14,8 +14,9 @@ Ship `2.1.0` with silent normal instruction and rule-pack absence, coalesced act
 
 ## Functional Commits
 
-Use separate focused commits for normal-absence handling, notification coalescing, status summary behavior, and README documentation.
+Use separate focused commits for normal-absence handling, notification coalescing, status summary behavior, README documentation, and CI coverage.
 Keep each behavior commit green with its tests; release-please aggregates the `fix` / `feat` entries into `2.1.0`.
+- [ ] Change push-only CI to Ubuntu with Node 22, 24, and 26, remove Windows runners, and audit Windows path behavior as pure string unit tests.
 
 - [ ] Add failing tests proving absent instruction files and rule-pack directories produce no diagnostics while permission and other filesystem failures remain actionable.
 - [ ] Add failing tests proving repeated unchanged diagnostics do not notify and one changed resource pass produces at most one summary notification.
@@ -27,7 +28,7 @@ Keep each behavior commit green with its tests; release-please aggregates the `f
 
 ## Controller Review and Release
 
-Review the full diff, exact-SHA four-job CI, and release-please `2.1.0` PR before rebase merge.
+Review the full diff, exact-SHA three-job Ubuntu Node 22/24/26 CI, and release-please `2.1.0` PR before rebase merge.
 Verify Trusted Publishing, tag, GitHub release, npm version, and dist-tag before starting the nested-editor milestone.
 
 ## Release Log

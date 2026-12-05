@@ -2,7 +2,7 @@
 date: 2026-12-06
 status: in-progress
 title: Agent Skills Source Model Amendment
-amendment_of: [2026-12-05-skills.md, 2026-12-05-configuration.md]
+amendment_of: [2026-12-05-skills.md, 2026-12-05-configuration.md, 2026-12-05-engineering.md]
 plans:
   - 2026-12-06-agent-skills-source-model.md
   - 2026-12-06-agent-skills-source-model-config.md
@@ -30,6 +30,7 @@ Sources: https://agentskills.io/specification and https://agentskills.io/client-
 - ~~Status retains a separate adapter detail table.~~ The operator identified duplication with effective JSON; status is now a summary and explain owns source detail.
 - ~~The source-model work ships as one release.~~ The operator requested three serial release milestones and a local `pi -e` trial before the nested editor is published.
 - ~~Each milestone uses one large functional commit.~~ The operator requested small, coherent Conventional Commits so release-please produces useful multi-entry changelogs.
+- ~~Every release requires Ubuntu and Windows jobs on Node 22 and 24.~~ The operator restricted Windows path coverage to pure string unit tests and required Ubuntu CI on Node 22, 24, and 26; the already-running 2.0.0 release retains its historical matrix evidence.
 
 ## Goals
 
@@ -246,4 +247,5 @@ Only the source-model milestone is permitted to change already released defaults
 - Status contains no effective JSON or duplicate adapter detail table.
 - The nested editor passes local verification and an operator `pi -e` trial before publication.
 - README and the amendment agree with each shipped milestone.
-- Full checks pass on Ubuntu and Windows with Node 22 and 24 before every release.
+- Full checks pass on Ubuntu with Node 22, 24, and 26 before releases after 2.0.0.
+- Windows path behavior is covered by pure string unit tests without a Windows GitHub Actions runner.

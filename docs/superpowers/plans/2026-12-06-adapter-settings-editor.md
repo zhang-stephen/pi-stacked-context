@@ -32,7 +32,7 @@ No push, release PR, or publication occurs before acceptance.
 
 ## Controller Review and Release
 
-After acceptance, review the complete local diff, push the exact accepted commit, require four-job CI, review the release-please minor PR, rebase merge, and verify Trusted Publishing, tag, GitHub release, npm version, and dist-tag.
+After acceptance, review the complete local diff, push the exact accepted commits, require the three-job Ubuntu Node 22/24/26 CI matrix, review the release-please minor PR, rebase merge, and verify Trusted Publishing, tag, GitHub release, npm version, and dist-tag.
 
 ## Release Log
 

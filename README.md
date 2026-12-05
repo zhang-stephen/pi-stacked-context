@@ -4,8 +4,8 @@
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
-The npm registry's `latest` tag serves `1.3.1`.
-The Agent Skills source-model amendment is implemented on `master` and awaits its breaking `2.0.0` release.
+The npm registry's `latest` tag serves `2.0.0`.
+The Agent Skills source-model amendment released its breaking source model in `2.0.0`; diagnostics/status and nested adapter settings remain planned milestones.
 
 ## Install
 
@@ -359,7 +359,7 @@ Warnings and errors raised while handling a tool result are also shown to the us
 | --- | --- |
 | Configured skill discovery (`resources_discover` / `skillPaths`) | Released in the `1.0.0` milestone |
 | Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
-| Agent Skills sources and declared-only adapters | Implemented for the `2.0.0` milestone; release pending |
+| Agent Skills sources and declared-only adapters | Released in the `2.0.0` milestone |
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
