@@ -8,12 +8,20 @@ import {
   resolveDefaultAgentDir,
   stripSecretKeys,
   type FieldMap,
+  type SelectRouteOptions,
   type SettingsScope,
   type SettingsSchema,
   type StorageAdapter,
+  type TextInputRouteOptions,
 } from "pi-extension-settings-tui";
+import {
+  type AdapterMap,
+  adapterMapProblem,
+  adapterMapSummary,
+  cloneAdapterMap,
+  createAdapterEditorRoute,
+} from "./adapters-editor.js";
 import { BUDGET_MAX_BYTES, BUDGET_MIN_BYTES } from "./defaults.js";
-import { isDeclarableAdapterName } from "./schema.js";
 import { createSettingsPort, settingsLayerPaths } from "./settings.js";
 
 const SETTINGS_FILE = "stacked-context/settings.json";
@@ -36,37 +44,39 @@ function budgetField(tab: string, label: string, defaultValue: number) {
 }
 
 /**
- * Adapter fields exist only for adapters the user already declared. The first
- * adapter is still added by editing `settings.json`.
+ * One `Adapters` custom field replaces the Milestone 1 flat adapter fields. Its
+ * subroute edits the whole map, while the field itself keeps the library's
+ * validation, provenance, scope locking, and atomic persistence.
  */
-function adapterFields(tab: string, adapterNames: readonly string[]): FieldMap {
-  const fields: FieldMap = {};
-  for (const name of adapterNames.filter(isDeclarableAdapterName)) {
-    fields[`skills.adapters.${name}.global`] = field.string({
+function adapterField(tab: string, globalAdapters: AdapterMap): FieldMap {
+  return {
+    "skills.adapters": field.custom<AdapterMap>({
       tab,
-      label: `${name} global directory`,
+      label: "Adapters",
       description:
-        "User-level directory. Supports native absolute paths, ~, and environment expansion. Blank disables this channel.",
-      default: "",
-      placeholder: "Blank disables this channel",
-      trim: true,
-      stripControlChars: true,
-    });
-    fields[`skills.adapters.${name}.local`] = field.string({
-      tab,
-      label: `${name} local pattern`,
-      description:
-        "Workspace-root glob. A blank value disables this channel; use JSON for a null disable.",
-      default: "",
-      placeholder: "Blank disables this channel",
-      trim: true,
-      stripControlChars: true,
-    });
-  }
-  return fields;
+        "Enter opens the adapter list. No harness adapter exists until one is declared here.",
+      default: {},
+      format: (value) => adapterMapSummary(cloneAdapterMap(value)),
+      validate: (raw) => adapterMapProblem(raw) ?? true,
+      normalize: (raw) => cloneAdapterMap(raw),
+      openSubroute: (params) =>
+        createAdapterEditorRoute({
+          value: cloneAdapterMap(params.value),
+          baseline: globalAdapters,
+          scope: params.scope,
+          theme: params.theme as SelectRouteOptions["theme"],
+          keybindings: params.keybindings as SelectRouteOptions["keybindings"],
+          tui: params.tui as TextInputRouteOptions["tui"],
+          getMaxHeight: () => params.getMaxHeight(),
+          requestRender: params.requestRender,
+          commit: params.commit,
+          cancel: params.cancel,
+        }),
+    }),
+  };
 }
 
-function createBaseFields(adapterNames: readonly string[]): FieldMap {
+function createBaseFields(globalAdapters: AdapterMap): FieldMap {
   return {
     "skills.enabled": field.boolean({
       tab: "resources",
@@ -88,7 +98,7 @@ function createBaseFields(adapterNames: readonly string[]): FieldMap {
         "Standard cross-client Agent Skills locations below the workspace root. Project can disable this channel but cannot re-enable a global disable.",
       default: true,
     }),
-    ...adapterFields("resources", adapterNames),
+    ...adapterField("resources", globalAdapters),
     "instructions.enabled": field.boolean({
       tab: "resources",
       label: "Directory instructions",
@@ -141,10 +151,16 @@ function createBaseFields(adapterNames: readonly string[]): FieldMap {
   };
 }
 
+/** Options for the dialog schema. The global adapter map is the Project baseline. */
+export interface StackedContextSettingsSchemaOptions {
+  readonly globalAdapters?: AdapterMap;
+}
+
 /** Settings schema shared by the dialog and the read/write path. */
 export function createStackedContextSettingsSchema(
-  adapterNames: readonly string[] = [],
+  options: StackedContextSettingsSchemaOptions = {},
 ): SettingsSchema<FieldMap> {
+  const globalAdapters = options.globalAdapters ?? {};
   return defineSettings({
     id: "stacked-context",
     title: "Stacked Context",
@@ -156,12 +172,12 @@ export function createStackedContextSettingsSchema(
       {
         id: "resources",
         label: "Resources",
-        description: "Feature switches, Agent Skills sources, declared adapters, and budgets.",
+        description: "Feature switches, Agent Skills sources, the adapter editor, and budgets.",
       },
       { id: "discovery", label: "Discovery", description: "Workspace roots and scan ignores." },
       { id: "ui", label: "UI", description: "User-level display settings." },
     ],
-    fields: createBaseFields(adapterNames),
+    fields: createBaseFields(globalAdapters),
   });
 }
 
@@ -270,31 +286,15 @@ export function flattenSettingsLayer(
 }
 
 /**
- * Names of adapters the user already declared in a readable settings layer.
- * Untrusted project settings are never read.
+ * Global adapter channels, which are the inheritance baseline the nested editor
+ * shows in Project scope. A settings file that cannot be read contributes none.
  */
-export async function declaredAdapterNames(options: {
-  readonly cwd: string;
-  readonly trustedProject: boolean;
-}): Promise<string[]> {
+export async function readGlobalAdapters(options: { readonly cwd: string }): Promise<AdapterMap> {
   const port = createSettingsPort({ cwd: options.cwd });
-  const scopes: readonly ("global" | "project")[] = options.trustedProject
-    ? ["global", "project"]
-    : ["global"];
-  const names = new Set<string>();
-  for (const scope of scopes) {
-    const snapshot = await port.readLayer(scope);
-    const adapters = readNested(snapshot.data ?? {}, "skills.adapters");
-    if (!isPlainRecord(adapters)) {
-      continue;
-    }
-    for (const name of Object.keys(adapters)) {
-      if (isDeclarableAdapterName(name)) {
-        names.add(name);
-      }
-    }
-  }
-  return [...names].sort();
+  const snapshot = await port.readLayer("global");
+  return cloneAdapterMap(
+    snapshot.data === null ? undefined : readNested(snapshot.data, "skills.adapters"),
+  );
 }
 
 /**
@@ -377,8 +377,9 @@ export type StackedContextSettingsOpener = (
  * introduced.
  */
 export const openStackedContextSettings: StackedContextSettingsOpener = async (ctx, options) => {
-  const adapterNames = await declaredAdapterNames(options);
-  const schema = createStackedContextSettingsSchema(adapterNames);
+  const schema = createStackedContextSettingsSchema({
+    globalAdapters: await readGlobalAdapters({ cwd: options.cwd }),
+  });
   const result = await openSettingsDialog(ctx, {
     schema,
     adapter: createStackedContextSettingsAdapter({ cwd: options.cwd, schema }),

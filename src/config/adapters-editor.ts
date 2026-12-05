@@ -1,5 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
-import { isPlainRecord } from "pi-extension-settings-tui";
+import {
+  ConfirmRoute,
+  isPlainRecord,
+  SelectRoute,
+  TextInputRoute,
+  type DialogRouteComponent,
+  type SelectRouteOption,
+  type SelectRouteOptions,
+  type SettingsScope,
+  type TextInputRouteOptions,
+} from "pi-extension-settings-tui";
 import { workspaceRelativePatternProblem } from "../discovery/paths.js";
 import { adapterNameProblem as describeAdapterName } from "./schema.js";
 
@@ -218,4 +228,291 @@ function withChannel(
   value: string | null,
 ): AdapterMap {
   return { ...cloneAdapterMap(map), [name]: { ...(map[name] ?? {}), [channel]: value } };
+}
+
+/** Dependencies the nested route needs from the settings dialog. */
+export interface AdapterEditorRouteOptions {
+  readonly value: AdapterMap;
+  /** Inherited (global-layer) channels, used to label and restore project overrides. */
+  readonly baseline: AdapterMap;
+  readonly scope: SettingsScope;
+  readonly theme: SelectRouteOptions["theme"];
+  readonly keybindings: SelectRouteOptions["keybindings"];
+  readonly tui: TextInputRouteOptions["tui"];
+  readonly getMaxHeight?: () => number;
+  readonly requestRender: () => void;
+  readonly commit: (next: AdapterMap) => void;
+  readonly cancel: () => void;
+}
+
+/**
+ * Nested editor pushed by `customField.openSubroute`. It owns only its working
+ * map and screen stack; every route widget, the dialog frame, and persistence
+ * stay with `pi-extension-settings-tui`. Changes reach the settings draft only
+ * when the list screen commits, and Escape on the list discards them.
+ */
+class AdapterEditorRoute implements DialogRouteComponent {
+  readonly title = "Adapters";
+  private working: AdapterMap;
+  private screen: DialogRouteComponent;
+  private focusedFlag = false;
+
+  constructor(private readonly options: AdapterEditorRouteOptions) {
+    this.working = cloneAdapterMap(options.value);
+    this.screen = this.listScreen();
+  }
+
+  get focused(): boolean {
+    return this.focusedFlag;
+  }
+
+  set focused(value: boolean) {
+    this.focusedFlag = value;
+    this.screen.focused = value;
+  }
+
+  invalidate(): void {
+    this.screen.invalidate();
+  }
+
+  render(width: number): readonly string[] {
+    return this.screen.render(width);
+  }
+
+  handleInput(data: string): void {
+    this.screen.handleInput?.(data);
+  }
+
+  private show(screen: DialogRouteComponent): void {
+    this.screen = screen;
+    screen.focused = this.focusedFlag;
+    this.options.requestRender();
+  }
+
+  private maxHeight(): number {
+    return this.options.getMaxHeight?.() ?? 18;
+  }
+
+  private listScreen(): DialogRouteComponent {
+    const names = adapterNames(this.working);
+    const options: SelectRouteOption[] = names.map((name) => ({
+      value: `adapter:${name}`,
+      label: name,
+      description: this.describeAdapter(name),
+    }));
+    options.push({
+      value: "add",
+      label: "Add adapter",
+      description: "Enter a new name such as dsh, claude, or team-alpha.",
+    });
+    options.push({
+      value: "save",
+      label: "Save adapters",
+      description: "Apply this list to the settings draft.",
+    });
+    return new SelectRoute({
+      title: "Adapters",
+      description:
+        "Declared harness adapters. No adapter is discovered until one is declared here.",
+      options,
+      currentValue: options[0]?.value ?? "add",
+      theme: this.options.theme,
+      keybindings: this.options.keybindings,
+      getMaxHeight: () => this.maxHeight(),
+      onSelect: (value) => this.selectListOption(value),
+      onCancel: () => this.options.cancel(),
+    });
+  }
+
+  private selectListOption(value: string): void {
+    if (value === "add") {
+      this.show(this.addScreen());
+      return;
+    }
+    if (value === "save") {
+      this.options.commit(cloneAdapterMap(this.working));
+      return;
+    }
+    const name = value.slice("adapter:".length);
+    this.show(this.adapterScreen(name));
+  }
+
+  private describeAdapter(name: string): string {
+    return ADAPTER_CHANNELS.map(
+      (channel) => `${channel} ${this.describeChannel(name, channel)}`,
+    ).join(", ");
+  }
+
+  private describeChannel(name: string, channel: AdapterChannel): string {
+    const value = this.working[name]?.[channel];
+    const inherited =
+      this.options.scope === "project" &&
+      !isAdapterChannelOverridden(this.working, name, channel, this.options.baseline);
+    if (value === null) {
+      return inherited ? "disabled (inherited)" : "disabled";
+    }
+    if (typeof value !== "string") {
+      return "not set";
+    }
+    return inherited ? `${value} (inherited)` : value;
+  }
+
+  private channelLabel(channel: AdapterChannel): string {
+    return channel === "global" ? "global directory" : "local pattern";
+  }
+
+  private adapterScreen(name: string): DialogRouteComponent {
+    const options: SelectRouteOption[] = [];
+    for (const channel of ADAPTER_CHANNELS) {
+      const label = this.channelLabel(channel);
+      options.push({
+        value: `edit:${channel}`,
+        label: `Edit ${label}...`,
+        description: this.describeChannel(name, channel),
+      });
+      options.push({
+        value: `disable:${channel}`,
+        label: `Disable ${label}`,
+        description: "Stores an explicit null that overrides inherited channels.",
+      });
+      if (
+        this.options.scope === "project" &&
+        isAdapterChannelOverridden(this.working, name, channel, this.options.baseline)
+      ) {
+        options.push({
+          value: `restore:${channel}`,
+          label: `Restore inherited ${label}`,
+          description: "Removes this project override; global values apply again.",
+        });
+      }
+    }
+    options.push({
+      value: "remove",
+      label: "Remove adapter",
+      description:
+        this.options.scope === "project"
+          ? "Removes the project edits for this adapter."
+          : "Removes the adapter entry.",
+    });
+    options.push({ value: "back", label: "Back", description: "Return to the adapter list." });
+    return new SelectRoute({
+      title: `Adapter ${name}`,
+      description: `Adapter "${name}" global directory and local pattern.`,
+      options,
+      currentValue: options[0]?.value ?? "back",
+      theme: this.options.theme,
+      keybindings: this.options.keybindings,
+      getMaxHeight: () => this.maxHeight(),
+      onSelect: (value) => this.selectAdapterOption(name, value),
+      onCancel: () => this.show(this.listScreen()),
+    });
+  }
+
+  private selectAdapterOption(name: string, value: string): void {
+    const separator = value.indexOf(":");
+    const action = separator === -1 ? value : value.slice(0, separator);
+    const channel = separator === -1 ? undefined : (value.slice(separator + 1) as AdapterChannel);
+    switch (action) {
+      case "edit":
+        if (channel !== undefined) {
+          this.show(this.channelScreen(name, channel));
+        }
+        return;
+      case "disable":
+        if (channel !== undefined) {
+          this.working = clearAdapterChannel(this.working, name, channel);
+          this.show(this.adapterScreen(name));
+        }
+        return;
+      case "restore":
+        if (channel !== undefined) {
+          this.working = restoreAdapterChannel(this.working, name, channel, this.options.baseline);
+          this.show(this.adapterScreen(name));
+        }
+        return;
+      case "remove":
+        this.show(this.removeScreen(name));
+        return;
+      default:
+        this.show(this.listScreen());
+    }
+  }
+
+  private channelScreen(name: string, channel: AdapterChannel): DialogRouteComponent {
+    const current = this.working[name]?.[channel];
+    return new TextInputRoute({
+      title: `${name} ${this.channelLabel(channel)}`,
+      description:
+        channel === "global"
+          ? "Native absolute path, ~, $NAME, or an environment variable with a fallback. Blank disables this channel."
+          : "Workspace-root glob such as **/.dsh. Blank disables this channel.",
+      initialValue: typeof current === "string" ? current : "",
+      placeholder: "Blank disables this channel",
+      tui: this.options.tui,
+      theme: this.options.theme,
+      keybindings: this.options.keybindings,
+      getMaxHeight: () => this.maxHeight(),
+      validate: (raw) => adapterChannelValueProblem(channel, raw) ?? true,
+      onSubmit: (raw) => {
+        this.working = setAdapterChannel(this.working, name, channel, raw);
+        this.show(this.adapterScreen(name));
+      },
+      onCancel: () => this.show(this.adapterScreen(name)),
+    });
+  }
+
+  private addScreen(): DialogRouteComponent {
+    return new TextInputRoute({
+      title: "Add adapter",
+      description:
+        "Use letters, digits, underscore, or hyphen, starting with a letter or digit. Dots, slashes, and spaces are rejected.",
+      initialValue: "",
+      placeholder: "dsh",
+      tui: this.options.tui,
+      theme: this.options.theme,
+      keybindings: this.options.keybindings,
+      getMaxHeight: () => this.maxHeight(),
+      validate: (raw) => adapterNameProblem(raw, this.working) ?? true,
+      onSubmit: (raw) => {
+        const name = raw.trim();
+        this.working = addAdapterEntry(this.working, name);
+        this.show(this.adapterScreen(name));
+      },
+      onCancel: () => this.show(this.listScreen()),
+    });
+  }
+
+  private removeScreen(name: string): DialogRouteComponent {
+    const keepsInherited =
+      this.options.scope === "project" && Object.hasOwn(this.options.baseline, name);
+    return new ConfirmRoute({
+      title: `Remove adapter ${name}`,
+      message: keepsInherited
+        ? `Remove the project edits for adapter "${name}"?`
+        : `Remove adapter "${name}"?`,
+      detail: keepsInherited
+        ? "Inherited global channels keep applying to this adapter."
+        : "The adapter entry is removed from the selected settings scope.",
+      confirmLabel: "Remove",
+      cancelLabel: "Cancel",
+      destructive: true,
+      defaultAction: "cancel",
+      theme: this.options.theme,
+      keybindings: this.options.keybindings,
+      getMaxHeight: () => this.maxHeight(),
+      onConfirm: () => {
+        this.working =
+          this.options.scope === "project"
+            ? restoreAdapterEntry(this.working, name, this.options.baseline)
+            : removeAdapterEntry(this.working, name);
+        this.show(this.listScreen());
+      },
+      onCancel: () => this.show(this.adapterScreen(name)),
+    });
+  }
+}
+
+/** Builds the `Adapters` custom subroute returned by `customField.openSubroute`. */
+export function createAdapterEditorRoute(options: AdapterEditorRouteOptions): DialogRouteComponent {
+  return new AdapterEditorRoute(options);
 }
