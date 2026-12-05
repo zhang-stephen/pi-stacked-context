@@ -8,18 +8,6 @@ import { parse as parseYaml } from "yaml";
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const ciWorkflowPath = path.join(repositoryRoot, ".github", "workflows", "ci.yml");
 
-// Branch release-please creates for the component release PR.
-// Its default-token runs expire unapproved, so this exact branch is deliberately
-// excluded from pull-request CI.
-const releasePleaseHeadBranch = "release-please--branches--master--components--pi-stacked-context";
-const ordinaryPullRequestBranches = [
-  "master",
-  "feature/directory-instructions",
-  "fix/windows-paths",
-];
-
-const headRefSkipPattern = /!startsWith\(\s*github\.head_ref\s*,\s*'([^']+)'\s*\)/;
-
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -36,70 +24,57 @@ function readTriggers(): Record<string, unknown> {
   return triggers;
 }
 
-function readCheckCondition(): string {
+function readCiWorkflowSource(): string {
+  return readFileSync(ciWorkflowPath, "utf8");
+}
+
+function readJob(name: string): Record<string, unknown> {
   const jobs = readCiWorkflow().jobs;
   assert.ok(isMapping(jobs), "ci.yml must define jobs");
-  const check = jobs.check;
-  assert.ok(isMapping(check), "ci.yml must define the check job");
-  const checkCondition = check.if;
-  assert.ok(
-    typeof checkCondition === "string",
-    "the check job must declare a job-level if condition",
-  );
-  return checkCondition;
+  const job = jobs[name];
+  assert.ok(isMapping(job), `ci.yml must define the ${name} job`);
+  return job;
 }
 
 describe("release automation CI", () => {
-  it("keeps pull request and master push triggers", () => {
+  it("runs only on pushes to master", () => {
     const triggers = readTriggers();
 
-    assert.ok("pull_request" in triggers, "ci.yml must still run on pull requests");
+    assert.deepEqual(
+      Object.keys(triggers),
+      ["push"],
+      "ci.yml must declare the master push trigger and no other trigger",
+    );
+    assert.equal(
+      Object.hasOwn(triggers, "pull_request"),
+      false,
+      "ci.yml must not run on pull requests: default-token workflow runs on release-please branches wait for approval and expire as failed",
+    );
     const push = triggers.push;
-    assert.ok(isMapping(push), "ci.yml must still run on pushes");
+    assert.ok(isMapping(push), "ci.yml must run on pushes");
     assert.deepEqual(push.branches, ["master"], "push CI must stay limited to master");
   });
 
-  it("skips the check job only for the release-please pull request branch", () => {
-    const checkCondition = readCheckCondition();
+  it("keeps every matrix entry without a job-level skip guard", () => {
+    const check = readJob("check");
 
+    assert.equal(
+      Object.hasOwn(check, "if"),
+      false,
+      "the check job must not carry a job-level if guard: a skipped job still waits for approval on pull requests",
+    );
     assert.match(
-      checkCondition,
-      /github\.event_name\s*!=\s*'pull_request'/,
-      "non-pull-request events such as master pushes must still run the check job",
+      readCiWorkflowSource(),
+      /runs-on:\s*\$\{\{\s*matrix\.os\s*\}\}/,
+      "the check job must run on the matrix OS",
     );
-    assert.doesNotMatch(
-      checkCondition,
-      /github\.actor/g,
-      "the skip must target the release-please branch rather than bot actors",
-    );
-
-    const match = headRefSkipPattern.exec(checkCondition);
-    assert.ok(
-      match,
-      "the check job must skip the release-please head branch with a negated startsWith guard",
-    );
-    const skippedHeadPrefix = match[1];
-    assert.ok(
-      skippedHeadPrefix !== undefined,
-      "the guard must name the skipped head branch prefix",
-    );
-    assert.equal(
-      skippedHeadPrefix,
-      releasePleaseHeadBranch,
-      "the guard must name exactly the release-please head branch",
-    );
-
-    for (const branch of ordinaryPullRequestBranches) {
-      assert.equal(
-        branch.startsWith(skippedHeadPrefix),
-        false,
-        `ordinary pull request branch ${branch} must still run the check job`,
-      );
-    }
-    assert.equal(
-      releasePleaseHeadBranch.startsWith(skippedHeadPrefix),
-      true,
-      "the release-please pull request branch must be skipped",
+    assert.deepEqual(
+      check.strategy,
+      {
+        "fail-fast": false,
+        matrix: { os: ["ubuntu-latest", "windows-latest"], node: ["22", "24"] },
+      },
+      "the Ubuntu/Windows Node 22/24 matrix must stay unchanged",
     );
   });
 });

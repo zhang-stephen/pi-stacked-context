@@ -310,7 +310,12 @@ Contributor-facing instructions live in `AGENTS.md` and `CONTRIBUTING.md`; detai
 
 ## 14. Continuous integration
 
-`.github/workflows/ci.yml` runs on pull requests and pushes to `master`.
+`.github/workflows/ci.yml` runs only on pushes to `master`.
+~~It runs on pull requests and pushes to `master`.~~ Superseded: pull-request triggers were removed.
+No `pull_request` trigger and no job-level `if` guard exist, matching the verified solution in `zhang-stephen/pi-annotate-anything`.
+Release-please opens its pull request from a default-token branch, so pull-request workflow runs on that branch wait for approval and have expired as failed phantom zero-job runs across releases; the `if` guard left that approval gate in place, so the trigger itself was removed.
+Pull requests therefore carry no CI run of their own, and the exact-milestone-SHA push run stays the mandatory gate before a release PR merge.
+This relaxes no branch-protection requirement: no personal access token is added, permissions stay `contents: read`, and the merge rules in section 15 are unchanged.
 
 The matrix covers Node 22 and 24 on Ubuntu and Windows. Each job runs:
 
@@ -337,7 +342,8 @@ An authorized release follows this serial flow:
 
 1. Before push, require a clean tree, fresh `npm run check`, `npm pack --dry-run`, assessed `npm audit --omit=dev` findings, intended package contents, matching specs/README/tracking, and no credentials or local settings. Record the full milestone commit SHA.
 2. Push only the current verified milestone and its documentation updates to `master` under explicit or plan-scoped authorization.
-3. Select the `ci.yml` push run whose `headSha` exactly equals the milestone SHA and watch it with `gh run watch <ci-run-id> --exit-status`. This exact-SHA matrix is the mandatory pre-merge CI gate. A release PR created by the default `GITHUB_TOKEN` is not expected to trigger its own pull-request checks. Release-please opens that pull request from head branch `release-please--branches--master--components--pi-stacked-context`, and its default-token runs wait for approval and expire as failed, so the `ci.yml` check job deliberately skips exactly that head branch as a redundant rerun of the gate. Ordinary pull requests and pushes to `master` still run `ci.yml`. This skip relaxes no branch-protection requirement and permits no check bypass: the exact-SHA push run remains mandatory, and the merge rules below are unchanged.
+3. Select the `ci.yml` push run whose `headSha` exactly equals the milestone SHA and watch it with `gh run watch <ci-run-id> --exit-status`. This exact-SHA matrix is the mandatory pre-merge CI gate. A release PR created by the default `GITHUB_TOKEN` is not expected to trigger its own pull-request checks, and `ci.yml` intentionally has no `pull_request` trigger, so the release branch cannot produce approval-gated phantom runs. Ordinary pull requests also carry no CI run, so their verification relies on the milestone push run plus review, not on pull-request checks. Removing the trigger relaxes no branch-protection requirement and permits no check bypass: the exact-SHA push run remains mandatory, and the merge rules below are unchanged.
+~~The `ci.yml` check job skips exactly the release-please head branch as a redundant rerun of the gate while ordinary pull requests still run the workflow.~~ Superseded: a job-level skip still left the pull-request approval gate, so the trigger itself was removed instead.
 4. Watch the release-please run for the same milestone SHA. Use `gh pr list` and `gh pr view` to verify base `master`, the expected release-please head branch, only the current milestone, and only release-managed version file changes.
 5. Immediately before merge, query the remote `master` SHA with `gh api` and require it still equals the milestone SHA. If master moved, stop and revalidate instead of merging onto unreviewed content.
 6. Rebase-merge only that release PR with `gh pr merge <release-pr> --rebase --delete-branch`. Rebase is the only permitted PR merge method; merge commits and squash merges are forbidden. Never bypass branch protection if required PR checks are unavailable.
