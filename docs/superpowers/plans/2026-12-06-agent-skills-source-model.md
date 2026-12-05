@@ -1,9 +1,9 @@
 ---
 date: 2026-12-06
-status: in-progress
+status: done
 title: Agent Skills Source Model Implementation Plan
 spec: 2026-12-06-agent-skills-source-model.md
-progress: 2/3
+progress: 3/3
 ---
 
 # Agent Skills Source Model Implementation Plan
@@ -22,7 +22,7 @@ Separate standard Agent Skills discovery from user-declared adapters, reduce not
 
 - [x] `2026-12-06-agent-skills-source-model-config.md`: breaking source model and release `2.0.0`.
 - [x] `2026-12-06-diagnostic-notification-hygiene.md`: diagnostics and compact status with release `2.1.0`.
-- [ ] `2026-12-06-adapter-settings-editor.md`: nested adapter settings, local draft acceptance, and the next minor release.
+- [x] `2026-12-06-adapter-settings-editor.md`: nested adapter settings, local draft acceptance, and the next minor release.
 
 ## Shared Constraints
 
@@ -58,6 +58,7 @@ Exact-SHA candidate CI was run `47554597680`; tag `pi-stacked-context-v2.0.0` an
 Released from release commit `2f119e5f49cf34bb5e9b8011721fac0b97cbea71` through PR #7 and run `47557271815`.
 Exact-SHA candidate CI was run `47557113179` on Ubuntu Node 22, 24, and 26; tag `pi-stacked-context-v2.1.0` and npm `latest=2.1.0` are verified.
 
-### Nested Adapter Editor
+### 2.2.0 Nested Adapter Editor
 
-Local draft and operator acceptance are required before a version is assigned by release-please.
+Released from release commit `e24e3c3669230823eb3dc8566da4795059d32ca3` through PR #8 and run `47562339525`.
+Exact-SHA candidate CI was run `47562088978` on Ubuntu Node 22, 24, and 26; tag `pi-stacked-context-v2.2.0` and npm `latest=2.2.0` are verified.

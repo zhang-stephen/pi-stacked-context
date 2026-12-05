@@ -1,6 +1,6 @@
 ---
 date: 2026-12-06
-status: in-progress
+status: done
 title: Agent Skills Source Model Amendment
 amendment_of: [2026-12-05-skills.md, 2026-12-05-configuration.md, 2026-12-05-engineering.md]
 plans:

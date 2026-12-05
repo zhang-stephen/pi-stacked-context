@@ -7,12 +7,13 @@ Do not open documents marked done unless current work touches that area.
 
 ## Active
 
-- spec: `docs/superpowers/specs/2026-12-06-agent-skills-source-model.md`
-- plan: `docs/superpowers/plans/2026-12-06-agent-skills-source-model.md`
-- plan: `docs/superpowers/plans/2026-12-06-adapter-settings-editor.md`
+None.
 
 ## Done
 
+- spec: `docs/superpowers/specs/2026-12-06-agent-skills-source-model.md`
+- plan: `docs/superpowers/plans/2026-12-06-agent-skills-source-model.md`
+- plan: `docs/superpowers/plans/2026-12-06-adapter-settings-editor.md`
 - plan: `docs/superpowers/plans/2026-12-06-diagnostic-notification-hygiene.md`
 - plan: `docs/superpowers/plans/2026-12-06-agent-skills-source-model-config.md`
 - spec: `docs/superpowers/specs/2026-12-05-configuration.md`

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-06
-status: in-progress
+status: done
 title: Adapter Settings Editor
 spec: 2026-12-06-agent-skills-source-model.md
 progress: 1/1
@@ -38,7 +38,8 @@ After acceptance, review the complete local diff, push the exact accepted commit
 ## Release Log
 
 The functional local draft and its README are committed on `master` at `391437ec4155c80872778f42c0e243e683764348`; this evidence commit is docs-only.
-The draft is ready for controller release review after operator approval.
-No push, release PR, version, changelog, or publication happened for it, and the npm `latest` tag remains `2.1.0`.
-The exact draft HEAD, verification results, and operator trial checklist are recorded in `.superpowers/sdd/2026-12-06-agent-skills-source-model/milestone-3-report.md`.
-No version is assigned before release-please runs after acceptance.
+The final candidate was `0d18a0974aa11bb1945dce734df0166bb4fdced0`; exact-SHA CI run `47562088978` passed Ubuntu Node 22, 24, and 26.
+Release PR #8 was rebase-merged at `2026-12-05T19:55:13Z`, producing `e24e3c3669230823eb3dc8566da4795059d32ca3`.
+Release run `47562339525` completed Trusted Publishing and GitHub release `pi-stacked-context-v2.2.0`.
+The tag points to `e24e3c3669230823eb3dc8566da4795059d32ca3`; npm recorded `2.2.0` at `2026-12-05T19:57:12.821Z` and `latest` is `2.2.0`.
+The detailed local verification evidence remains in `.superpowers/sdd/2026-12-06-agent-skills-source-model/milestone-3-report.md`.
