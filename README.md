@@ -17,7 +17,8 @@ pi install npm:pi-stacked-context
 ```
 
 Start Pi in the project you want to enrich.
-Startup and the native `/reload` command both run a fresh discovery pass, so no extra command is needed after changing settings or directories.
+Startup runs a fresh discovery pass automatically.
+After changing settings or directories, run Pi's native `/reload` so skills, instructions, and rules are discovered again.
 
 ## What skills discovery does
 
