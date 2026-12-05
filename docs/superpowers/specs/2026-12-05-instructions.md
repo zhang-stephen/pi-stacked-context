@@ -1,8 +1,12 @@
+---
+title: Directory Instructions via Tool-Result Context
+status: approved
+plan: ../plans/2026-12-05-resource-pipelines.md
+---
+
 # Directory Instructions via Tool-Result Context
 
 - Project: `pi-stacked-context`
-- Status: Accepted design specification
-- Date: 2026-12-05
 - Scope: `AGENTS.md`, `AGENTS.override.md`, and `CLAUDE.md`
 - Reference implementation: `pi-subdir-context@1.1.7`
 
@@ -24,8 +28,8 @@ CLAUDE.md
 
 It does not cover:
 
-- `.agents/rules` or `.claude/rules`; see `specs/rules.md`.
-- Skills; see `specs/skills.md`.
+- `.agents/rules` or `.claude/rules`; see `docs/superpowers/specs/2026-12-05-rules.md`.
+- Skills; see `docs/superpowers/specs/2026-12-05-skills.md`.
 - `SYSTEM.md` or `APPEND_SYSTEM.md`.
 - Arbitrary Markdown files.
 
@@ -83,7 +87,7 @@ Instruction files are not additive rule packs and are not returned by `stacked_c
 
 ### Workspace root
 
-The nearest ancestor selected by `discovery.rootPatterns`, defaulting to `.git` and `.repo` markers. If no marker matches, session cwd is the workspace root. Root selection and configuration are defined in `specs/configuration.md`.
+The nearest ancestor selected by `discovery.rootPatterns`, defaulting to `.git` and `.repo` markers. If no marker matches, session cwd is the workspace root. Root selection and configuration are defined in `docs/superpowers/specs/2026-12-05-configuration.md`.
 
 ### Target directory
 
@@ -247,7 +251,7 @@ Default limits for extension-added instruction text:
 | Complete addition to one read result | 64 KiB |
 | Aggregate model-visible extension additions | 64 KiB |
 
-All are configurable through the layered budget rules in `specs/configuration.md`. Native Pi context is reported separately.
+All are configurable through the layered budget rules in `docs/superpowers/specs/2026-12-05-configuration.md`. Native Pi context is reported separately.
 
 ### Atomic additions
 

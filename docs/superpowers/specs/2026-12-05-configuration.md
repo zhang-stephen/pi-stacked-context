@@ -1,9 +1,13 @@
+---
+title: Configuration, Layering, and Shared Discovery
+status: approved
+plan: ../plans/2026-12-05-resource-pipelines.md
+---
+
 # Configuration, Layering, and Shared Discovery
 
 - Project: `pi-stacked-context`
-- Status: Accepted design specification
-- Date: 2026-12-05
-- Applies to: `skills.md`, `instructions.md`, and `rules.md`
+- Applies to: `2026-12-05-skills.md`, `2026-12-05-instructions.md`, and `2026-12-05-rules.md`
 
 ## 1. Purpose
 

@@ -1,10 +1,15 @@
 ---
-title: Stacked Context Implementation - Design
+title: Resource Pipelines
 status: approved
-plan: ../plans/2026-12-05-stacked-context-implementation.md
+plan:
+  - ../plans/2026-12-05-resource-pipelines.md
+  - ../plans/2026-12-05-configured-skill-discovery.md
+  - ../plans/2026-12-05-directory-instructions.md
+  - ../plans/2026-12-05-additive-rule-packs.md
+  - ../plans/2026-12-05-operations-and-diagnostics.md
 ---
 
-# Stacked Context Implementation - Design
+# Resource Pipelines
 
 Date: 2026-12-05
 
@@ -18,11 +23,11 @@ The next phase needs a durable, task-tracked design and implementation plan that
 This design consolidates sequencing and delivery decisions.
 The following documents remain authoritative for detailed behavior:
 
-- `specs/configuration.md`: layered settings, trust, adapters, roots, ignores, budgets, settings UI, and diagnostics.
-- `specs/skills.md`: skill-root discovery and native Pi handoff.
-- `specs/instructions.md`: scoped instruction attachment, visibility-aware deduplication, budgets, and recovery.
-- `specs/rules.md`: scoped rule pointers, explicit rule loading, pruning, refresh, and persistence.
-- `specs/engineering.md`: runtime, dependencies, testing, commits, CI, and releases.
+- `docs/superpowers/specs/2026-12-05-configuration.md`: layered settings, trust, adapters, roots, ignores, budgets, settings UI, and diagnostics.
+- `docs/superpowers/specs/2026-12-05-skills.md`: skill-root discovery and native Pi handoff.
+- `docs/superpowers/specs/2026-12-05-instructions.md`: scoped instruction attachment, visibility-aware deduplication, budgets, and recovery.
+- `docs/superpowers/specs/2026-12-05-rules.md`: scoped rule pointers, explicit rule loading, pruning, refresh, and persistence.
+- `docs/superpowers/specs/2026-12-05-engineering.md`: runtime, dependencies, testing, commits, CI, and releases.
 
 If this design conflicts with a detailed behavioral specification, stop and resolve the specification before implementation.
 Do not infer runtime priority between resources.
@@ -102,11 +107,11 @@ Complete the shared operational surface and final acceptance coverage:
 
 Use the `pi-annotate-anything` spec/plan discipline:
 
-- This spec and its plan live under `docs/superpowers/` with YAML front-matter.
-- The plan starts at `progress: 0/4` and contains task checkboxes.
-- Each milestone implementation commit marks its task complete and advances progress.
-- After each release, a docs-only commit records release evidence in the plan's Release Log.
-- Final closeout marks the spec and plan done and moves their `STATUS.md` entries to Done.
+- This spec and all plans are flat files under `docs/superpowers/` with YAML front-matter and semantic slugs.
+- The main plan starts at `progress: 0/4`; each milestone plan starts at `progress: 0/1` and contains the task checkboxes.
+- Each milestone implementation commit checks its Step 8 and advances both progress counters.
+- After each release, a docs-only commit records evidence in the main Release Log, marks the milestone plan done, and moves its STATUS entry to Done.
+- Final closeout marks all related specs and plans done and moves every remaining STATUS entry to Done.
 
 Done documents are immutable.
 Later behavior changes require new linked specs and plans.

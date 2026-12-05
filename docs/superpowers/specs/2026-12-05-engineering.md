@@ -1,9 +1,13 @@
+---
+title: Engineering and Contribution Standards
+status: approved
+plan: ../plans/2026-12-05-resource-pipelines.md
+---
+
 # Engineering and Contribution Standards
 
 - Project: `pi-stacked-context`
 - Repository: `git@github.com:zhang-stephen/pi-stacked-context.git`
-- Status: Accepted engineering specification
-- Date: 2026-12-05
 
 ## 1. Purpose
 
@@ -11,10 +15,10 @@ Define the runtime, language, source layout, dependency policy, testing strategy
 
 Behavioral requirements remain owned by the resource specifications:
 
-- `specs/skills.md`
-- `specs/instructions.md`
-- `specs/rules.md`
-- `specs/configuration.md`
+- `docs/superpowers/specs/2026-12-05-skills.md`
+- `docs/superpowers/specs/2026-12-05-instructions.md`
+- `docs/superpowers/specs/2026-12-05-rules.md`
+- `docs/superpowers/specs/2026-12-05-configuration.md`
 
 ## 2. Runtime and package model
 

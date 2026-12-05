@@ -21,11 +21,11 @@ git@github.com:zhang-stephen/pi-stacked-context.git
 
 Read `docs/superpowers/STATUS.md` first for execution status, then the relevant accepted specifications:
 
-- `specs/skills.md`
-- `specs/instructions.md`
-- `specs/rules.md`
-- `specs/configuration.md`
-- `specs/engineering.md`
+- `docs/superpowers/specs/2026-12-05-skills.md`
+- `docs/superpowers/specs/2026-12-05-instructions.md`
+- `docs/superpowers/specs/2026-12-05-rules.md`
+- `docs/superpowers/specs/2026-12-05-configuration.md`
+- `docs/superpowers/specs/2026-12-05-engineering.md`
 
 Do not merge these resource models:
 

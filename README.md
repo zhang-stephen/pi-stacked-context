@@ -8,7 +8,7 @@
 - Appends nested `AGENTS.md` / `CLAUDE.md` instructions to relevant read results.
 - Loads additive `.agents/rules` and `.claude/rules` packs through prunable, recoverable tool results.
 
-The accepted behavior is documented in [`specs/`](./specs/). Execution status and the tracked implementation spec/plan are indexed by [`docs/superpowers/STATUS.md`](./docs/superpowers/STATUS.md). Each functional release updates this README with its actual support matrix.
+The accepted behavior is documented in [`docs/superpowers/specs/`](./docs/superpowers/specs/). Execution status and the semantic spec/plan files are indexed by [`docs/superpowers/STATUS.md`](./docs/superpowers/STATUS.md). Each functional release updates this README with its actual support matrix.
 
 ## Status
 

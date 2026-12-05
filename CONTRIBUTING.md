@@ -15,11 +15,11 @@ Then start with the specification for the area you are changing:
 
 | Area | Specification |
 | --- | --- |
-| Skill directory discovery | `specs/skills.md` |
-| AGENTS/CLAUDE instructions | `specs/instructions.md` |
-| Additive rule packs | `specs/rules.md` |
-| Settings, adapters, roots, budgets | `specs/configuration.md` |
-| Runtime, style, testing, release | `specs/engineering.md` |
+| Skill directory discovery | `docs/superpowers/specs/2026-12-05-skills.md` |
+| AGENTS/CLAUDE instructions | `docs/superpowers/specs/2026-12-05-instructions.md` |
+| Additive rule packs | `docs/superpowers/specs/2026-12-05-rules.md` |
+| Settings, adapters, roots, budgets | `docs/superpowers/specs/2026-12-05-configuration.md` |
+| Runtime, style, testing, release | `docs/superpowers/specs/2026-12-05-engineering.md` |
 
 Update the relevant specification whenever behavior changes.
 
