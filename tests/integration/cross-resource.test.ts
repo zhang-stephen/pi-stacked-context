@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, it, vi } from "vitest";
 import extension from "../../src/index.js";
 import { discoverRulePack } from "../../src/rules/discover.js";
@@ -131,12 +131,17 @@ function createApi(options: { readonly failDiagnostics?: boolean } = {}): FakeAp
   };
 }
 
-function createContext(cwd: string, trusted = true, branch: readonly unknown[] = []): FakeContext {
+function createContext(
+  cwd: string,
+  trusted = true,
+  branch: readonly unknown[] = [],
+  hasUI = false,
+): FakeContext {
   const notifications: { message: string; type: string | undefined }[] = [];
   return {
     cwd,
     mode: "print",
-    hasUI: false,
+    hasUI,
     notifications,
     branch,
     signal: undefined,
@@ -444,3 +449,127 @@ function packetIncludesNoOutsideContent(pack: {
     pack.diagnostics.every((diagnostic) => !diagnostic.message.includes("leaked"))
   );
 }
+
+function diagnosticsEntries(api: FakeApi): unknown[] {
+  return api.entries.filter(
+    (entry) => (entry.data as { kind?: unknown } | undefined)?.kind === "diagnostics",
+  );
+}
+
+function notificationMessages(ctx: FakeContext): string[] {
+  return ctx.notifications.map((notification) => notification.message);
+}
+
+describe("diagnostic notification hygiene", () => {
+  it("treats normally absent instruction files and rule directories as non-events", async () => {
+    const fixture = await createFixture();
+    await rm(path.join(fixture.cwd, "C", "AGENTS.md"));
+    await rm(path.join(fixture.cwd, "C", ".agents", "rules"), { recursive: true });
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd, true, [], true);
+
+    await start(api, ctx);
+    const result = await readFile(api, ctx, fixture.target, "call-1");
+
+    assert.equal(result, undefined, "no instruction source exists to append");
+    assert.deepEqual(notificationMessages(ctx), []);
+    assert.deepEqual(diagnosticsEntries(api), []);
+  });
+
+  it("stays silent when a visible instruction file and rule directory disappear", async () => {
+    const fixture = await createFixture();
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd, true, [], true);
+
+    await start(api, ctx);
+    const first = await readFile(api, ctx, fixture.target, "call-1");
+    assert.match(first?.content[1]?.text ?? "", /# C instructions/);
+    assert.deepEqual(notificationMessages(ctx), [], "informational passes never notify");
+
+    await rm(path.join(fixture.cwd, "C", "AGENTS.md"));
+    await rm(path.join(fixture.cwd, "C", ".agents", "rules"), { recursive: true });
+
+    const sibling = path.join(fixture.cwd, "C", "D", "other.py");
+    assert.equal(await readFile(api, ctx, sibling, "call-2"), undefined);
+
+    await api.emit("session_compact", {}, ctx);
+    assert.equal(await readFile(api, ctx, fixture.target, "call-3"), undefined);
+
+    assert.deepEqual(notificationMessages(ctx), [], "removal after earlier visibility is silent");
+    assert.deepEqual(diagnosticsEntries(api), [], "removal records no diagnostics history");
+  });
+
+  it("notifies once for unchanged diagnostics and again only for a changed snapshot", async () => {
+    const fixture = await createFixture();
+    await writeSettings(fixture, { version: 1, instructions: { maxFileBytes: 1 } }, null);
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd, true, [], true);
+
+    await start(api, ctx);
+    const baseline = ctx.notifications.length;
+
+    await readFile(api, ctx, fixture.target, "call-1");
+    assert.equal(ctx.notifications.length, baseline + 1);
+    const firstSummary = ctx.notifications.at(-1);
+    assert.equal(firstSummary?.type, "error");
+    assert.match(firstSummary?.message ?? "", /^Stacked context instructions:/);
+    assert.match(firstSummary?.message ?? "", /instruction-file-too-large/);
+    assert.match(firstSummary?.message ?? "", /\/stacked-context status/);
+    const recordedAfterFirst = diagnosticsEntries(api).length;
+    assert.equal(recordedAfterFirst, 1);
+
+    const sibling = path.join(fixture.cwd, "C", "D", "other.py");
+    await readFile(api, ctx, sibling, "call-2");
+    await readFile(api, ctx, fixture.target, "call-3");
+    assert.equal(
+      ctx.notifications.length,
+      baseline + 1,
+      "repeated tool results with the same diagnostics stay silent",
+    );
+    assert.equal(diagnosticsEntries(api).length, recordedAfterFirst);
+
+    await writeSettings(fixture, { version: 1, instructions: { maxInjectionBytes: 1 } }, null);
+    await readFile(api, ctx, fixture.target, "call-4");
+    assert.equal(ctx.notifications.length, baseline + 2);
+    assert.match(
+      ctx.notifications.at(-1)?.message ?? "",
+      /instruction-addition-too-large/,
+      "a newly changed actionable snapshot may notify again",
+    );
+  });
+
+  it("records diagnostics without notifying when showWarnings is disabled", async () => {
+    const fixture = await createFixture();
+    await writeSettings(
+      fixture,
+      { version: 1, rules: { maxBundleBytes: 1 }, ui: { showWarnings: false } },
+      null,
+    );
+    const api = createApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createContext(fixture.cwd, true, [], true);
+
+    await start(api, ctx);
+    const result = await readFile(api, ctx, fixture.target, "call-1");
+    assert.match(result?.content[1]?.text ?? "", /# C instructions/);
+    assert.deepEqual(notificationMessages(ctx), [], "showWarnings disables notifications only");
+    assert.ok(diagnosticsEntries(api).length > 0, "diagnostics are still recorded");
+
+    const pointer = api.sentMessages.at(-1) as { content?: string } | undefined;
+    const scopeRef = /Scope-Ref: (scope_[0-9a-f]+)/.exec(pointer?.content ?? "")?.[1];
+    const body = await callRules(api, ctx, { scopeRef });
+    assert.equal(
+      body.status,
+      "budget_exceeded",
+      "tool-result errors are independent of showWarnings",
+    );
+
+    const statusCtx = createContext(fixture.cwd);
+    await api.command("status", statusCtx as unknown as ExtensionCommandContext);
+    const status = statusCtx.notifications.map((notification) => notification.message).join("\n");
+    assert.match(status, /budget_exceeded/);
+  });
+});

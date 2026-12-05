@@ -50,6 +50,7 @@ import {
   ruleStateData,
 } from "./rules/state.js";
 import { createRulesTool } from "./rules/tool.js";
+import { notifyDiagnosticSummary } from "./shared/notifications.js";
 import { discoverSkillRoots } from "./skills/discover.js";
 import {
   createDiagnosticsState,
@@ -93,8 +94,22 @@ export default function piStackedContext(pi: ExtensionAPI): void {
   pi.on("resources_discover", async (event, ctx) => {
     const configuration = await loadConfiguration(ctx, event.cwd);
     const discovery = await discoverSkillRoots({ cwd: event.cwd, config: configuration.config });
-    recordResourceDiagnostics(pi, diagnosticsState, "configuration", configuration.diagnostics);
-    recordResourceDiagnostics(pi, diagnosticsState, "skills", discovery.diagnostics);
+    recordAndReportDiagnostics(
+      pi,
+      ctx,
+      configuration.config,
+      diagnosticsState,
+      "configuration",
+      configuration.diagnostics,
+    );
+    recordAndReportDiagnostics(
+      pi,
+      ctx,
+      configuration.config,
+      diagnosticsState,
+      "skills",
+      discovery.diagnostics,
+    );
     return { skillPaths: [...discovery.skillPaths] };
   });
 
@@ -218,8 +233,7 @@ export default function piStackedContext(pi: ExtensionAPI): void {
       config,
       state: instructionState,
     });
-    recordResourceDiagnostics(pi, diagnosticsState, "instructions", plan.diagnostics);
-    reportInstructionDiagnostics(ctx, config, event.toolCallId, plan.diagnostics);
+    recordAndReportDiagnostics(pi, ctx, config, diagnosticsState, "instructions", plan.diagnostics);
     if (!plan.accepted || plan.snapshots.length === 0) {
       return undefined;
     }
@@ -437,27 +451,6 @@ function emitRulePointer(pi: ExtensionAPI, state: RuleState, bundle: RuleBundle)
   markRulePointerEmitted(state, bundle.scope);
 }
 
-function reportInstructionDiagnostics(
-  ctx: ExtensionContext,
-  config: EffectiveConfig,
-  toolCallId: string,
-  diagnostics: readonly Diagnostic[],
-): void {
-  if (!config.ui.showWarnings || !ctx.hasUI) {
-    return;
-  }
-  for (const diagnostic of diagnostics) {
-    if (diagnostic.level === "info") {
-      continue;
-    }
-    safeNotify(
-      ctx,
-      `Directory instructions (${diagnostic.code}, read ${toolCallId}): ${diagnostic.message}`,
-      diagnostic.level === "error" ? "error" : "warning",
-    );
-  }
-}
-
 function reportRuleDiagnostics(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
@@ -465,33 +458,26 @@ function reportRuleDiagnostics(
   diagnosticsState: DiagnosticsState,
   diagnostics: readonly Diagnostic[],
 ): void {
-  recordResourceDiagnostics(pi, diagnosticsState, "rules", diagnostics);
-  if (!config.ui.showWarnings || !ctx.hasUI) {
-    return;
-  }
-  for (const diagnostic of diagnostics) {
-    if (diagnostic.level === "info") {
-      continue;
-    }
-    safeNotify(
-      ctx,
-      `Additive rule packs (${diagnostic.code}): ${diagnostic.message}`,
-      diagnostic.level === "error" ? "error" : "warning",
-    );
-  }
+  recordAndReportDiagnostics(pi, ctx, config, diagnosticsState, "rules", diagnostics);
 }
 
-/** A broken notification surface must never break injection or tool results. */
-function safeNotify(
+/**
+ * Records one diagnostics pass, then notifies only when that pass became a new
+ * snapshot in the current generation. All items of the pass share at most one
+ * summary notification, and unchanged repeated results stay silent.
+ */
+function recordAndReportDiagnostics(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
-  message: string,
-  type: "info" | "warning" | "error",
+  config: EffectiveConfig,
+  state: DiagnosticsState,
+  resource: DiagnosticResource,
+  diagnostics: readonly Diagnostic[],
 ): void {
-  try {
-    ctx.ui.notify(message, type);
-  } catch {
+  if (!recordResourceDiagnostics(pi, state, resource, diagnostics)) {
     return;
   }
+  notifyDiagnosticSummary(ctx, config.ui.showWarnings, resource, diagnostics);
 }
 
 /**
@@ -543,14 +529,16 @@ function recordResourceDiagnostics(
   state: DiagnosticsState,
   resource: DiagnosticResource,
   diagnostics: readonly Diagnostic[],
-): void {
+): boolean {
   try {
     if (recordDiagnosticSnapshot(state, resource, state.generation, diagnostics)) {
       persistDiagnosticsState(pi, state, false);
+      return true;
     }
   } catch {
-    return;
+    return false;
   }
+  return false;
 }
 
 async function handleStackedContextCommand(
