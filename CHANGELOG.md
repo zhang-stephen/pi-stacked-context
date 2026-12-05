@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.3.0...pi-stacked-context-v1.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* upgrade vulnerable minimatch dependency ([3d1ac5a](https://github.com/zhang-stephen/pi-stacked-context/commit/3d1ac5a08f25c59cae8816a15e6590f11fe83302))
+
 ## [1.3.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.2.0...pi-stacked-context-v1.3.0) (2026-12-05)
 
 
