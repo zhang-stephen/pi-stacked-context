@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.2.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v2.1.0...pi-stacked-context-v2.2.0) (2026-12-05)
+
+
+### Features
+
+* add subcommand completion for /stacked-context ([759bfb0](https://github.com/zhang-stephen/pi-stacked-context/commit/759bfb0e784cb40b69643aa0cd79ec03680c03ea))
+* edit adapters in a nested settings subroute ([29198e8](https://github.com/zhang-stephen/pi-stacked-context/commit/29198e84a605b8175ee13fb5953f008892a202d7))
+
+
+### Bug Fixes
+
+* keep project adapter overrides inherited ([0300ac9](https://github.com/zhang-stephen/pi-stacked-context/commit/0300ac982a9fe3f56a40c3f1ab3a9ea8396c00f2))
+* refresh the inherited adapter baseline after a save ([391437e](https://github.com/zhang-stephen/pi-stacked-context/commit/391437ec4155c80872778f42c0e243e683764348))
+
 ## [2.1.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v2.0.0...pi-stacked-context-v2.1.0) (2026-12-05)
 
 
