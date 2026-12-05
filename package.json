@@ -1,6 +1,6 @@
 {
   "name": "pi-stacked-context",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Pi extension that discovers cross-harness skill roots and applies layered global and project settings",
   "type": "module",
   "main": "src/index.ts",
