@@ -14,10 +14,10 @@ Do not open documents marked done unless current work touches that area.
 - spec: `docs/superpowers/specs/2026-12-05-engineering.md`
 - spec: `docs/superpowers/specs/2026-12-05-resource-pipelines.md`
 - plan: `docs/superpowers/plans/2026-12-05-resource-pipelines.md`
-- plan: `docs/superpowers/plans/2026-12-05-directory-instructions.md`
 - plan: `docs/superpowers/plans/2026-12-05-additive-rule-packs.md`
 - plan: `docs/superpowers/plans/2026-12-05-operations-and-diagnostics.md`
 
 ## Done
 
 - plan: `docs/superpowers/plans/2026-12-05-configured-skill-discovery.md`
+- plan: `docs/superpowers/plans/2026-12-05-directory-instructions.md`

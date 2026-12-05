@@ -144,7 +144,7 @@ Fill only after the corresponding publication and verification have completed.
 | Milestone | Functional commit | Release PR | Publish run | Tag and GitHub Release | npm verification | Record commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Configuration and skills | `513fabf8f454d3f2bf1fad834b170a1e91bbee50`; exact-SHA CI run `47497558977` | `#1`; rebase-merged 2026-12-05 | `47498255836`; Trusted Publishing succeeded | `pi-stacked-context-v1.0.0` at `3a1517424d6a25065b53a5b72198600391797c7b`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.0.0) | `pi-stacked-context@1.0.0`; `latest: 1.0.0`; registry time `2026-12-05T08:19:30.276Z` | `docs: record configured skill discovery release` (this commit) |
-| 2. Directory instructions | pending | pending | pending | pending | pending | pending |
+| 2. Directory instructions | `6e604795508fe60cb8e9180b58cea6ce92b864e2`; exact-SHA CI run `47501623303` | `#2`; rebase-merged 2026-12-05 | `47501790810`; Trusted Publishing succeeded | `pi-stacked-context-v1.1.0` at `90a157af251c1d043104a72ed2cc08e015c1772f`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.1.0) | `pi-stacked-context@1.1.0`; `latest: 1.1.0`; registry time `2026-12-05T09:00:39.008Z` | `docs: record directory instructions release` (this commit) |
 | 3. Scoped rule packs | pending | pending | pending | pending | pending | pending |
 | 4. Operations and hardening | pending | pending | pending | pending | pending | pending |
 

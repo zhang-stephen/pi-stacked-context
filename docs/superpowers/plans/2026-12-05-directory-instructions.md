@@ -1,6 +1,6 @@
 ---
 title: Directory Instructions
-status: in-progress
+status: done
 progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
@@ -120,17 +120,17 @@ git add src tests README.md docs/superpowers/plans docs/superpowers/STATUS.md
 git commit -m "feat: add directory instructions"
 ```
 
-- [ ] **Step 9: Push and validate the release-please PR**
+- [x] **Step 9: Push and validate the release-please PR**
 
 Run the Task 1 Step 9 commands.
-Expected: only the instructions milestone, expected informational version `0.2.0`, passing exact-SHA CI, and a successful pre-merge master race check. Stop on coalescing or unexpected content.
+Expected: only the instructions milestone, release-please version `1.1.0`, passing exact-SHA CI, and a successful pre-merge master race check. Stop on coalescing or unexpected content.
 
-- [ ] **Step 10: Rebase-merge, watch publication, and verify**
+- [x] **Step 10: Rebase-merge, watch publication, and verify**
 
 Run the Task 1 Step 10 commands with the current PR, run, version, and tag.
 Expected: official npm `pi-stacked-context@<version>`, GitHub Release, tag, and successful publish workflow all agree.
 
-- [ ] **Step 11: Record release evidence**
+- [x] **Step 11: Record release evidence**
 
 Fill the parent Release Log row 2 and mark Steps 9-11 complete.
 Set this milestone plan to `done` and move its STATUS entry from Active to Done.
