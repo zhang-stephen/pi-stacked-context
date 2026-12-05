@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.2.0...pi-stacked-context-v1.3.0) (2026-12-05)
+
+
+### Features
+
+* add operations and diagnostics ([540a83c](https://github.com/zhang-stephen/pi-stacked-context/commit/540a83cca3fbc8dbef0a019e16fd757b5a603de1))
+
+
+### Bug Fixes
+
+* canonicalize explain cwd aliases ([e2bc775](https://github.com/zhang-stephen/pi-stacked-context/commit/e2bc775fa59a3f3dfc4c2ef6ca49fa2a37453c7e))
+
 ## [1.2.0](https://github.com/zhang-stephen/pi-stacked-context/compare/pi-stacked-context-v1.1.0...pi-stacked-context-v1.2.0) (2026-12-05)
 
 
