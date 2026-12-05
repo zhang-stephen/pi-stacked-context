@@ -15,7 +15,7 @@ describe("stacked-context argument completion", () => {
       items.map((item) => item.label),
       ["settings", "status", "explain"],
     );
-    assert.equal(items[0]?.description?.length ? true : false, true);
+    assert.equal(items[0]?.description, "Open the settings dialog");
   });
 
   it("adds a trailing space only for the subcommand that takes a path", () => {
