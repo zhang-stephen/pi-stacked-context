@@ -692,6 +692,70 @@ describe("settings loading", () => {
     }
   });
 
+  it("rejects adapter names outside the portable grammar", async () => {
+    const invalidNames = [
+      "",
+      "team.alpha",
+      "[team]",
+      "team alpha",
+      "team\talpha",
+      "team\u0000alpha",
+      "team/alpha",
+      "team\\alpha",
+      "-team",
+      "_team",
+    ];
+    for (const name of invalidNames) {
+      const fixture = await createSettingsFixture();
+      await writeSettings(fixture.globalSettingsPath, {
+        skills: { adapters: { [name]: { global: "$HOME/.custom" } } },
+      });
+
+      const configuration = await loadFixture(fixture, true);
+
+      assert.equal(
+        configuration.config.skills.adapters[name],
+        undefined,
+        `expected adapter name ${JSON.stringify(name)} to be rejected`,
+      );
+      const invalid = configuration.diagnostics.find(
+        (diagnostic) => diagnostic.code === "invalid-adapter-name",
+      );
+      assert.ok(invalid, `expected an invalid-adapter-name diagnostic for ${JSON.stringify(name)}`);
+      assert.equal(invalid.level, "error");
+      assert.equal(invalid.field, `skills.adapters.${name}`);
+      assert.ok(
+        invalid.message.includes("^[A-Za-z0-9][A-Za-z0-9_-]*$"),
+        "the diagnostic must state the portable grammar",
+      );
+    }
+  });
+
+  it("accepts portable adapter names with hyphens and underscores", async () => {
+    const fixture = await createSettingsFixture();
+    await writeSettings(fixture.globalSettingsPath, {
+      skills: {
+        adapters: {
+          A1: { global: "$HOME/.a1" },
+          "team-alpha": { local: "**/.team-alpha" },
+          team_alpha: { local: "**/.team_alpha" },
+        },
+      },
+    });
+
+    const configuration = await loadFixture(fixture, true);
+
+    assert.deepEqual(Object.keys(configuration.config.skills.adapters).sort(), [
+      "A1",
+      "team-alpha",
+      "team_alpha",
+    ]);
+    assert.equal(
+      configuration.diagnostics.some((diagnostic) => diagnostic.code === "invalid-adapter-name"),
+      false,
+    );
+  });
+
   it("rejects the legacy project adapter field with a field-specific error", async () => {
     const fixture = await createSettingsFixture();
     await writeSettings(fixture.globalSettingsPath, {

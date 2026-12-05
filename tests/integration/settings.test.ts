@@ -116,6 +116,73 @@ describe("settings editor delegation", () => {
     assert.deepEqual(trusted, ["company", "team"]);
   });
 
+  it("never exposes invalid adapter names to the dynamic schema", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: {
+        adapters: {
+          "": { local: "**/.empty" },
+          "team.alpha": { local: "**/.dotted" },
+          "[team]": { local: "**/.bracketed" },
+          "team/alpha": { local: "**/.slash" },
+          "team-alpha": { local: "**/.hyphen" },
+          team_alpha: { local: "**/.underscore" },
+        },
+      },
+    });
+
+    const names = await declaredAdapterNames({ cwd: fixture.cwd, trustedProject: false });
+    assert.deepEqual(names, ["team-alpha", "team_alpha"]);
+
+    const schema = createStackedContextSettingsSchema(["", "team.alpha", "team-alpha"]);
+    assert.equal("skills.adapters..global" in schema.fields, false);
+    assert.equal("skills.adapters.team.alpha.global" in schema.fields, false);
+    assert.equal("skills.adapters.team-alpha.global" in schema.fields, true);
+  });
+
+  it("round-trips invalid adapter names as literal keys without nesting them", async () => {
+    const fixture = await createFixture();
+    await writeGlobalSettings(fixture, {
+      version: 1,
+      skills: {
+        enabled: true,
+        adapters: {
+          "": { global: null },
+          "team.alpha": { global: "$HOME/.team", local: "**/.team" },
+          "team/alpha": { local: "**/.slash" },
+          company: { global: "$HOME/.company", local: "**/.company" },
+        },
+      },
+    });
+    const store = createStore(fixture);
+    const loaded = await store.load({ trustedProject: false });
+    assert.equal("skills.adapters.team.alpha.global" in loaded.effective, false);
+
+    await store.save({ ...loaded.effective, "skills.enabled": false }, { scope: "global" });
+
+    const raw = JSON.parse(await readFile(fixture.globalSettings, "utf8")) as {
+      skills: { enabled: boolean; adapters: Record<string, unknown> };
+    };
+    assert.equal(raw.skills.enabled, false);
+    assert.deepEqual(Object.keys(raw.skills.adapters).sort(), [
+      "",
+      "company",
+      "team.alpha",
+      "team/alpha",
+    ]);
+    assert.equal("team" in raw.skills.adapters, false);
+    assert.deepEqual(raw.skills.adapters["team.alpha"], {
+      global: "$HOME/.team",
+      local: "**/.team",
+    });
+    assert.deepEqual(raw.skills.adapters[""], { global: null });
+    assert.deepEqual(raw.skills.adapters.company, {
+      global: "$HOME/.company",
+      local: "**/.company",
+    });
+  });
+
   it("resolves the documented global and project settings paths", async () => {
     const fixture = await createFixture();
     const paths = stackedContextSettingsPaths({ cwd: fixture.cwd });

@@ -17,9 +17,23 @@ const UNSAFE_ADAPTER_NAMES = new Set(["__proto__", "prototype", "constructor"]);
 const RESERVED_ADAPTER_NAMES = new Set(["agents", "agentSkills"]);
 const CHANNELS = ["global", "local"] as const;
 
+/**
+ * Portable adapter name grammar. A name is one literal object key, so dots,
+ * brackets, whitespace, control characters, and separators are rejected before
+ * they can become nested settings paths.
+ */
+export const ADAPTER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/** True when an adapter name matches the portable literal-key grammar. */
+export function isValidAdapterName(name: string): boolean {
+  return ADAPTER_NAME_PATTERN.test(name);
+}
+
 /** True when an adapter name can be declared and edited in the settings dialog. */
 export function isDeclarableAdapterName(name: string): boolean {
-  return !UNSAFE_ADAPTER_NAMES.has(name) && !RESERVED_ADAPTER_NAMES.has(name);
+  return (
+    !UNSAFE_ADAPTER_NAMES.has(name) && !RESERVED_ADAPTER_NAMES.has(name) && isValidAdapterName(name)
+  );
 }
 
 export interface AdapterLayer {
@@ -506,6 +520,17 @@ function parseAdaptersSection(
           name === "agents"
             ? `${scope} adapter name "agents" is reserved; use skills.agentSkills for the standard locations or a differently named adapter for a nonstandard location.`
             : `${scope} adapter name "agentSkills" is reserved; use the skills.agentSkills switches instead.`,
+          { sourcePath, field: `skills.adapters.${name}` },
+        ),
+      );
+      continue;
+    }
+    if (!isValidAdapterName(name)) {
+      diagnostics.push(
+        createDiagnostic(
+          "error",
+          "invalid-adapter-name",
+          `${scope} adapter name "${name}" is invalid; use ^[A-Za-z0-9][A-Za-z0-9_-]*$ so the name stays one literal settings key.`,
           { sourcePath, field: `skills.adapters.${name}` },
         ),
       );

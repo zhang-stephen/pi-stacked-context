@@ -77,7 +77,12 @@ The field name `agentSkills` is required; `agents` is not a new configuration fi
 
 `adapters` defaults to an empty object.
 No Claude Code, OpenCode, DSH, or other adapter exists unless the user declares it.
-Adapter names must use the existing safe-name rules and must not be `agents` or `agentSkills`.
+### Adapter names
+
+Adapter names must match `^[A-Za-z0-9][A-Za-z0-9_-]*$` and must not be `agents` or `agentSkills`.
+The grammar keeps each name one literal object key in settings files, effective configuration, and generated dialog fields.
+Empty names and names containing dots, brackets, whitespace, control characters, slashes, or backslashes are rejected with a field-specific `invalid-adapter-name` configuration error.
+The settings dialog generates fields only for declared names that pass this grammar, so an invalid name can never become a nested or malformed editor path.
 
 An adapter uses only `global` and `local` channels:
 
@@ -232,7 +237,7 @@ Only the source-model milestone is permitted to change already released defaults
 - `local` replaces `project` throughout effective configuration, discovery, UI, status, explain, and tests.
 - Null adapters and null or empty individual channels disable exactly the declared scope.
 - Global environment/fallback and absolute path examples expand without a shell.
-- Legacy `project` fields and reserved `agents` / `agentSkills` adapter names produce explicit configuration errors.
+- Legacy `project` fields, reserved `agents` / `agentSkills` adapter names, and adapter names outside the portable grammar produce explicit configuration errors.
 - Standard and adapter candidates remain canonically deduplicated and trust-bounded.
 - Adapters never change instruction or rule-pack discovery.
 - `showStatus` is absent and no standalone status window is introduced.

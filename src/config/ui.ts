@@ -41,7 +41,7 @@ function budgetField(tab: string, label: string, defaultValue: number) {
  */
 function adapterFields(tab: string, adapterNames: readonly string[]): FieldMap {
   const fields: FieldMap = {};
-  for (const name of adapterNames) {
+  for (const name of adapterNames.filter(isDeclarableAdapterName)) {
     fields[`skills.adapters.${name}.global`] = field.string({
       tab,
       label: `${name} global directory`,
