@@ -1,6 +1,6 @@
 ---
 title: Resource Pipelines
-status: in-progress
+status: done
 plan:
   - ../plans/2026-12-05-resource-pipelines.md
   - ../plans/2026-12-05-configured-skill-discovery.md

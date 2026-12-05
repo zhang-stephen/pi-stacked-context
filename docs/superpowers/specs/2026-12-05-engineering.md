@@ -1,6 +1,6 @@
 ---
 title: Engineering and Contribution Standards
-status: in-progress
+status: done
 plan: ../plans/2026-12-05-resource-pipelines.md
 ---
 

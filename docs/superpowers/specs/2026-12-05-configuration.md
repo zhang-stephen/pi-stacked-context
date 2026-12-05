@@ -1,6 +1,6 @@
 ---
 title: Configuration, Layering, and Shared Discovery
-status: in-progress
+status: done
 plan: ../plans/2026-12-05-resource-pipelines.md
 ---
 

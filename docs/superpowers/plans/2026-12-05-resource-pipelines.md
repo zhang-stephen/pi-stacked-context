@@ -1,6 +1,6 @@
 ---
 title: Resource Pipelines - Release Plan
-status: in-progress
+status: done
 progress: 4/4
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
@@ -146,7 +146,7 @@ Fill only after the corresponding publication and verification have completed.
 | 1. Configuration and skills | `513fabf8f454d3f2bf1fad834b170a1e91bbee50`; exact-SHA CI run `47497558977` | `#1`; rebase-merged 2026-12-05 | `47498255836`; Trusted Publishing succeeded | `pi-stacked-context-v1.0.0` at `3a1517424d6a25065b53a5b72198600391797c7b`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.0.0) | `pi-stacked-context@1.0.0`; `latest: 1.0.0`; registry time `2026-12-05T08:19:30.276Z` | `docs: record configured skill discovery release` (this commit) |
 | 2. Directory instructions | `6e604795508fe60cb8e9180b58cea6ce92b864e2`; exact-SHA CI run `47501623303` | `#2`; rebase-merged 2026-12-05 | `47501790810`; Trusted Publishing succeeded | `pi-stacked-context-v1.1.0` at `90a157af251c1d043104a72ed2cc08e015c1772f`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.1.0) | `pi-stacked-context@1.1.0`; `latest: 1.1.0`; registry time `2026-12-05T09:00:39.008Z` | `docs: record directory instructions release` (this commit) |
 | 3. Scoped rule packs | `aa643689fa80a56f3d38a9a43c5d56a54432664b`; Windows alias fix `3876bc4c1249066479109b3b34c861c675361818`; exact-SHA CI run `47516503065` | `#3`; rebase-merged 2026-12-05 | `47516717304`; Trusted Publishing succeeded | `pi-stacked-context-v1.2.0` at `1aecafac573cf9deece06663f02dfd7e6778ac31`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.2.0) | `pi-stacked-context@1.2.0`; `latest: 1.2.0`; registry time `2026-12-05T11:55:34.037Z` | `docs: record scoped rule packs release` (this commit) |
-| 4. Operations and hardening | pending | pending | pending | pending | pending | pending |
+| 4. Operations and hardening | `540a83cca3fbc8dbef0a019e16fd757b5a603de1`; Windows alias fix `e2bc775fa59a3f3dfc4c2ef6ca49fa2a37453c7e`; exact-SHA CI run `47520095064` | `#4`; rebase-merged 2026-12-05 | `47520311644`; Trusted Publishing succeeded | `pi-stacked-context-v1.3.0` at `2e94bbb9025101bed74d86bf76ae05ebf646940e`; [GitHub Release](https://github.com/zhang-stephen/pi-stacked-context/releases/tag/pi-stacked-context-v1.3.0) | `pi-stacked-context@1.3.0`; `latest: 1.3.0`; registry time `2026-12-05T12:38:30.121Z` | `docs: close out stacked context implementation` (this commit) |
 
 ## Execution stop conditions
 

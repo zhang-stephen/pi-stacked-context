@@ -1,6 +1,6 @@
 ---
 title: Operations and Diagnostics
-status: in-progress
+status: done
 progress: 1/1
 spec: ../specs/2026-12-05-resource-pipelines.md
 ---
@@ -92,17 +92,17 @@ git add src tests package.json package-lock.json README.md docs/superpowers/plan
 git commit -m "feat: add stacked context operations and diagnostics"
 ```
 
-- [ ] **Step 9: Push and validate the release-please PR**
+- [x] **Step 9: Push and validate the release-please PR**
 
 Run the Task 1 Step 9 commands.
-Expected: only the operations/diagnostics milestone, expected informational version `0.4.0`, passing exact-SHA CI, a successful pre-merge master race check, and no earlier milestone coalesced.
+Expected: only the operations/diagnostics milestone, release-please version `1.3.0`, passing exact-SHA CI, a successful pre-merge master race check, and no earlier milestone coalesced.
 
-- [ ] **Step 10: Rebase-merge, watch publication, and verify**
+- [x] **Step 10: Rebase-merge, watch publication, and verify**
 
 Run the Task 1 Step 10 commands with current identifiers.
 Expected: successful publish workflow, matching tag/GitHub Release/npm version, and synchronized local master/tags.
 
-- [ ] **Step 11: Record the release and close out the spec/plan**
+- [x] **Step 11: Record the release and close out the spec/plan**
 
 Fill the parent Release Log row 4 and mark Steps 9-11 complete.
 Verify every milestone checkbox is checked, each milestone plan is `1/1`, and the parent plan is `4/4`.

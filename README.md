@@ -3,9 +3,9 @@
 `pi-stacked-context` is a Pi extension that reuses skills you already keep for other agent harnesses and adds directory-scoped instructions and additive rule packs.
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
-**Milestone status.** All four functional milestones are implemented in `master`: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
-The settings dialog and the three operational commands are part of the next release-please release; see the support matrix below.
-The npm registry serves the last published milestone until that release completes.
+**Milestone status.** All four functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
+The settings dialog, three operational commands, diagnostics, and hardening are released in `1.3.0`.
+The npm registry's `latest` tag serves `1.3.0`.
 
 ## Install
 
@@ -291,9 +291,9 @@ Warnings and errors raised while handling a tool result are also shown to the us
 | Shared configuration: adapters, root patterns, ignores, budgets, trust | Released in the `1.0.0` milestone |
 | Directory instructions (`AGENTS.md` / `CLAUDE.md` injection) | Released in the `1.1.0` milestone |
 | Additive rule packs (`.agents/rules`, `.claude/rules`) | Released in the `1.2.0` milestone |
-| `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Implemented in `master`, next release |
-| Settings dialog and provenance display | Implemented in `master`, next release |
-| Diagnostics persistence and cross-resource hardening | Implemented in `master`, next release |
+| `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
+| Settings dialog and provenance display | Released in the `1.3.0` milestone |
+| Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
 
 ## Compatibility
