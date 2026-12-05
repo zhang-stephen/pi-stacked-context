@@ -4,8 +4,8 @@
 It discovers skill roots on disk and hands the physical directories to Pi, which owns parsing, deduplication, name resolution, and invocation.
 
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
-The npm registry's `latest` tag serves `2.0.0`.
-The Agent Skills source-model amendment released its breaking source model in `2.0.0`; the diagnostics and compact-status milestone is implemented locally and still awaits its `2.1.0` release, and nested adapter settings remain planned.
+The npm registry's `latest` tag serves `2.1.0`.
+The Agent Skills source-model amendment released its breaking source model in `2.0.0` and diagnostics/compact status in `2.1.0`; nested adapter settings remain a local-draft milestone.
 
 ## Install
 
@@ -386,7 +386,7 @@ Warnings and errors raised while handling a tool result are summarized to the us
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
 | Settings dialog and provenance display | Released in the `1.3.0` milestone |
 | Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
-| Compact status, notification grouping, and silent normal absence | Implemented; releases in `2.1.0` |
+| Compact status, notification grouping, and silent normal absence | Released in the `2.1.0` milestone |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
 
 ## Compatibility
