@@ -52,7 +52,9 @@ The extension does not assume that every child of a skill root is valid. Pi deci
 
 ### Workspace root
 
-The nearest ancestor of the session cwd containing `.git`. If no such ancestor exists, the session cwd is the workspace root.
+The nearest ancestor of the session cwd containing `.git` or `.repo`, whether that marker is a file or directory. If no such ancestor exists, the session cwd is the workspace root.
+
+Project discovery starts at this root rather than at cwd. Consequently, skill roots in cwd's ancestors are included, while discovery never crosses the nearest repository marker.
 
 ### Project skill root
 
@@ -94,7 +96,9 @@ Recursively locate:
 .claude/skills
 ```
 
-below the workspace root, including candidates in deeply nested modules.
+below the workspace root, including candidates in deeply nested modules and ancestors above the session cwd.
+
+For example, with cwd `repo/A/B`, discovery includes existing roots at `repo/.claude/skills`, `repo/A/.agents/skills`, and `repo/A/B/C/.claude/skills`. It is not limited to `repo/A/B` and its descendants.
 
 Pi already discovers some `.agents/skills` locations itself. The extension does not need to reproduce or filter Pi's native discovery; physical-path deduplication by either layer must not change skill semantics.
 
@@ -206,7 +210,9 @@ repo/A/.agents/skills
 repo/A/B/C/.claude/skills
 ```
 
-a scan from any cwd within `repo` returns all three existing project roots, subject to ignore configuration.
+a scan with cwd `repo/A/B` returns all three existing project roots, including the two above cwd, subject to ignore configuration.
+
+With cwd `repo/A/B` beneath a `.repo` marker at `repo`, discovery likewise starts at `repo` rather than `repo/A/B`.
 
 ### Native ownership
 

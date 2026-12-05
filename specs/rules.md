@@ -1,82 +1,99 @@
-# Directory-Scoped Rules with Prunable Tool Results
+# Additive Rule Packs with Prunable Tool Results
 
 - Project: `pi-stacked-context`
 - Status: Accepted design specification
 - Date: 2026-12-05
-- Scope: `AGENTS.md`, `CLAUDE.md`, override files, and additive directory rules
+- Scope: `.agents/rules` and `.claude/rules`
 
 ## 1. Purpose
 
-Extend Pi with on-demand discovery of rules in deeply nested directories while allowing context pruning to reclaim their content.
+Discover additive Markdown rule packs along a target directory's ancestor chain, expose them through a stable scope reference, and allow their bodies to be pruned and explicitly restored without losing the original content.
 
-Rules are activated for directory scopes, initially loaded through a dedicated tool, and recoverable through a stable scope reference after pruning.
+This specification does not cover `AGENTS.md`, `AGENTS.override.md`, or `CLAUDE.md`; those are instruction context files governed by `specs/instructions.md`.
 
 ## 2. Core model
 
 ```text
-Rules: directory-scoped and prunable
-Skills: session-scoped and owned by native Pi
-
-Scope pointer: lightweight custom message, normally retained by pi-context-prune
-Rule body: tool result, eligible for pruning
-Authority: extension-owned in-memory/session-persisted rule-bundle table
-Refresh: compaction or explicit reload, not ordinary file access
-Recovery: explicit tool call by scope reference
+Rules: additive Markdown rule packs, separate from instruction context files
+Discovery: workspace root -> target directory, including ancestors above cwd
+Scope pointer: lightweight custom message
+Rule body: stacked_context_rules tool result
+Pruning: body may be summarized and removed; pointer and call arguments remain
+Authority: extension-owned in-memory/session-persisted bundle table
+Refresh: compaction or explicit reload
+Recovery: explicit tool call by scope reference or directory
 ```
 
-The extension does not continuously fight the pruner by reinserting rule bodies.
+The extension does not automatically reinsert pruned rule bodies.
 
 ## 3. Goals
 
-- Discover rules along the ancestor chain of files and directories touched by structured tools.
-- Support arbitrarily deep nesting without recursively loading the whole workspace.
-- Reuse common rule discoveries across files in the same directory.
-- Give each activated directory a stable, file-independent scope reference.
-- Allow rule bodies to be pruned and restored exactly when needed.
-- Preserve rule content across context pruning and process/session restoration.
-- Refresh modified or removed source rules on compaction or explicit reload.
-- Keep normal prompt prefixes stable when no new scope is activated.
+- Reuse `.agents/rules/**/*.md` and `.claude/rules/**/*.md` from ancestor directories.
+- Support deeply nested targets without scanning unrelated branches.
+- Reuse one bundle for files sharing a parent directory.
+- Preserve bodies independently of model-visible tool results.
+- Cooperate with `pi-context-prune` instead of defeating its token savings.
+- Provide stable recovery after pruning, compaction, resume, and tree navigation.
+- Avoid semantic conflict resolution and priority management.
 
 ## 4. Non-goals
 
-- Semantic conflict detection or resolution.
-- Declaring that a deeper rule overrides a broader rule.
-- Automatically refreshing source files after every edit.
-- Automatically restoring every missing rule before every provider request.
-- Rewriting historical messages or maintaining a full versioned snapshot in every turn.
-- Parsing bash commands to infer touched paths.
+- Discovering or injecting `AGENTS.md`, `AGENTS.override.md`, or `CLAUDE.md`.
+- Native `contextFiles` injection for additive rule packs.
+- Semantic conflict detection, priority scoring, or deeper-scope override claims.
+- Automatic refresh after ordinary source edits.
+- Automatic full-body restoration before every provider request.
 - Filesystem watchers or eager workspace-wide rule scans.
-- ACP calls, harness process execution, or remote rule fetching.
-- Nested `SYSTEM.md` or `APPEND_SYSTEM.md` discovery.
-- Reimplementing another harness's complete instruction semantics.
+- Parsing bash commands for touched paths.
+- Executing rule frontmatter, hooks, or scripts.
+- Guaranteed model compliance with rule contents or scope labels.
+- ACP integration, network access, or harness process execution.
 
 ## 5. Definitions
 
 ### Workspace root
 
-The nearest ancestor of session cwd containing `.git`, or session cwd if no `.git` ancestor exists.
+The nearest ancestor of session cwd containing `.git` or `.repo`, whether the marker is a file or directory. If no marker exists, session cwd is the workspace root.
+
+The nearest marker wins when nested markers exist. Discovery never crosses that root.
+
+### Target directory
+
+For a file operation, its parent directory. For a directory operation, the directory itself.
+
+Targets must be session cwd or its descendants. Ancestor rule discovery above cwd is allowed only because those ancestors belong to the validated target's chain.
+
+### Rule discovery range
+
+Every directory from workspace root through the target directory, inclusive.
+
+For cwd `repo/A/B` and target `repo/A/B/C/D/F.py`, inspect:
+
+```text
+repo/{.agents,.claude}/rules
+repo/A/{.agents,.claude}/rules
+repo/A/B/{.agents,.claude}/rules
+repo/A/B/C/{.agents,.claude}/rules
+repo/A/B/C/D/{.agents,.claude}/rules
+```
+
+Do not inspect unrelated siblings or directories above `repo`.
 
 ### Scope
 
-A normalized workspace-relative directory, never a file path.
+The normalized workspace-relative target directory, never a filename.
 
 Examples:
 
 ```text
 .
 A/B
-A/B/C/D/E
+A/B/C/D
 ```
-
-For a file, scope is its parent directory. For a directory operation, scope is that directory itself.
-
-Scopes must be session cwd or one of its descendants. Rules outside that boundary are not automatically activated.
 
 ### Rule bundle
 
-The extension-managed rules applicable to one activated scope.
-
-A bundle contains:
+The complete additive rule-pack content applicable to one scope:
 
 ```ts
 interface RuleBundle {
@@ -88,81 +105,65 @@ interface RuleBundle {
 }
 ```
 
-Pi's native global and cwd-ancestor context remains in Pi's system prompt and is not duplicated as native main-file content in the bundle.
+Instruction context files are never bundle sources.
 
 ### Scope reference
 
-A stable identifier derived from the normalized scope string:
+A stable identifier derived from the normalized scope:
 
 ```text
 scopeRef = "scope_" + truncatedSHA256(normalizedScope)
 ```
 
-The full hash and normalized scope are retained in the table. Display truncation must be long enough for practical collision resistance; a collision must be detected and disambiguated rather than overwriting another bundle.
+Store the full hash and normalized scope. Detect truncated-reference collisions and disambiguate them rather than overwriting a bundle.
 
-The scope reference does not include a filename or content hash.
+The reference excludes filenames and content hashes.
 
 ### Content hash
 
-SHA-256 over a canonical serialization of source identities and rule content. It changes when the bundle content changes, including on compaction refresh.
+SHA-256 over a canonical serialization of source identities and content. It changes after a compaction/reload refresh changes the bundle.
 
 ## 6. Rule sources
 
-### 6.1 Main directory files
-
-For extension-managed directories below cwd, inspect each directory in deterministic order:
-
-```text
-AGENTS.override.md -> AGENTS.md -> CLAUDE.md
-```
-
-Select at most one main file per directory using this candidate fallback. This is file selection, not semantic conflict priority.
-
-Pi-owned native context files at cwd and its ancestors are not injected again.
-
-### 6.2 Additive rule directories
-
-Discover Markdown files recursively below:
+Recursively enumerate Markdown files below:
 
 ```text
 .agents/rules/**/*.md
 .claude/rules/**/*.md
 ```
 
-Additive rules belonging to applicable directories are included even when Pi natively handles the main file for that directory.
+for every directory in the rule discovery range.
 
-Files are ordered by normalized relative path for reproducibility. Ordering and fallback selection do not declare semantic precedence.
+Files are sorted by normalized workspace-relative path for deterministic output. This ordering is not semantic priority.
 
-### 6.3 Unsupported conditional rules
+### Conditional frontmatter
 
-A rule using source-harness-specific conditional semantics such as `paths:` frontmatter is skipped and reported in diagnostics during v1. It must not be silently applied to a broader scope.
+Files using source-harness-specific conditional semantics such as `paths:` frontmatter are skipped and reported during v1. They must not be silently applied to a broader scope.
 
-### 6.4 System prompt files
+### System and instruction files
 
-`SYSTEM.md` and `APPEND_SYSTEM.md` remain entirely under native Pi ownership and are never added to a rule bundle.
+`SYSTEM.md`, `APPEND_SYSTEM.md`, `AGENTS.md`, `AGENTS.override.md`, and `CLAUDE.md` are never included.
 
 ## 7. Activation
 
-### 7.1 Structured tool observation
+### 7.1 Session start
 
-Observe successful structured operations including:
+Activate the cwd scope if its root-to-cwd chain contains additive rule files. This allows repository-level and ancestor-module rule packs to be discovered even though they are above cwd.
 
-- `read`
-- `write`
-- `edit`
-- `ls` or equivalent directory-listing tools
+### 7.2 Structured tools
 
-Extract paths only from structured tool arguments and results.
+After successful structured operations including `read`, `write`, `edit`, and directory listing:
 
-For a touched file, activate its parent scope. For a touched directory, activate that directory scope. Construct the extension-managed chain between cwd and the activated scope, including every intermediate directory.
+1. Extract the target path from structured arguments.
+2. Validate that it is within session cwd.
+3. Determine the target directory and scope.
+4. Enumerate the root-to-target rule discovery range.
+5. Build or reuse the scope bundle.
+6. Emit a lightweight pointer if this scope has no current pointer.
 
-Do not infer paths from shell command strings.
+Shell commands do not activate rules.
 
-### 7.2 Multiple files
-
-Each distinct parent directory has its own bundle and scope reference.
-
-Example:
+### 7.3 Multiple files
 
 ```text
 A/B/C/D/E/F.py -> scope A/B/C/D/E
@@ -170,33 +171,31 @@ A/B/C/D/E/G.py -> the same scope and bundle
 A/B/X/Y.py     -> a separate scope and bundle
 ```
 
-Bundles may refer to shared source discoveries internally. No complete workspace rule tree is injected.
+Shared source files may be shared in internal storage, but a full-bundle tool response includes every applicable source so one call restores the complete additive rule set for that scope.
 
-### 7.3 Initial cwd additive rules
+## 8. Pointer injection
 
-On session start, activate the cwd bundle if cwd or its applicable ancestors contain extension-owned additive rules. Native main context files remain excluded.
-
-## 8. Initial pointer injection
-
-When a scope is first activated, emit a lightweight custom message such as:
+When a scope with rules is first activated, emit a custom message:
 
 ```markdown
-Scoped instructions are available.
+# Scoped additive rule pack available
 
 Scope: A/B/C/D/E
 Scope-Ref: scope_7f3a91c2...
 
-Call stacked_context_rules with this Scope-Ref before relying on these
-instructions. A pruner summary is not a substitute for the full rule set.
+Call stacked_context_rules with this Scope-Ref before relying on this rule
+pack. A pruner summary is not a substitute for the complete bundle.
 ```
 
 The pointer contains no rule body.
 
-A pointer is emitted once per scope until compaction, explicit reload, or session-state reconstruction requires a new pointer. Ordinary file modifications do not cause a pointer update.
+Emit one pointer per scope until compaction, reload, or branch restoration requires pointer reconciliation. Ordinary source edits do not emit updates.
+
+Pointers are scoped reference messages, not instruction context entries.
 
 ## 9. Rule-loading tool
 
-Register a stable Pi tool named:
+Register:
 
 ```text
 stacked_context_rules
@@ -212,17 +211,17 @@ stacked_context_rules
 }
 ```
 
-Exactly one retrieval mode is selected:
+Exactly one mode is selected:
 
-1. `scopeRef`: return the active bundle with that reference.
-2. `directory`: normalize the directory, derive its scope reference, and return the corresponding active bundle.
-3. `listActive`: return a lightweight index of active scopes without rule bodies.
+1. `scopeRef`: retrieve an active bundle by stable reference.
+2. `directory`: normalize an active directory and derive its reference.
+3. `listActive`: return active scope metadata without bodies.
 
-An unknown reference returns a clear error and suggests `listActive`. An inactive directory returns a not-active response; it does not silently scan unrelated workspace locations.
+Unknown references return a clear error and suggest `listActive`. Inactive directories return not-active rather than scanning unrelated locations.
 
-### 9.2 Full-bundle response
+The model is never required to calculate SHA-256 itself.
 
-Return a tool result containing:
+### 9.2 Full-bundle result
 
 ```text
 Scope: A/B/C/D/E
@@ -230,12 +229,19 @@ Scope-Ref: scope_7f3a91c2...
 Content-SHA256: 91bd22...
 Status: current
 
-[Complete bundle content with source labels]
+Source: .claude/rules/base.md
+[Content]
+
+Source: A/.agents/rules/domain.md
+[Content]
+
+Source: A/B/C/D/E/.claude/rules/generated.md
+[Content]
 ```
 
-The response is deliberately a normal tool result so `pi-context-prune` can summarize and remove it from future model context.
+The body is a normal tool result and is therefore eligible for `pi-context-prune` summarization and removal.
 
-### 9.3 Lightweight index response
+### 9.3 Lightweight index
 
 `listActive` returns entries such as:
 
@@ -246,22 +252,22 @@ scope_82bc10af...  A/B/X/Y    content:4fa901...
 
 It does not return rule bodies.
 
-## 10. Conflict behavior
+## 10. Conflict and scope behavior
 
-All selected rules in a bundle are preserved and labeled with their sources.
+All selected sources are preserved and labeled.
 
-The extension MUST NOT:
+The extension does not:
 
-- Infer that two rules conflict.
-- Choose the more reasonable rule.
-- Declare that deeper rules semantically override broader rules.
-- Generate a priority score.
+- Infer semantic conflicts.
+- Select a more reasonable rule.
+- Declare deeper rules to override broader rules.
+- Assign priority scores.
 
-Deterministic source selection and ordering exist only to make output reproducible.
+Scope labels tell the model where rules apply, but this remains soft model guidance. Mechanical enforcement requires separate tool policies and is outside this specification.
 
-## 11. Interaction with `pi-context-prune`
+## 11. `pi-context-prune` integration
 
-### 11.1 Verified integration baseline
+### 11.1 Verified baseline
 
 The design is based on local `pi-context-prune@3.2.0` with:
 
@@ -274,167 +280,170 @@ The design is based on local `pi-context-prune@3.2.0` with:
 In this version and mode:
 
 - Tool-result batches are captured at `turn_end`.
-- Captured batches are flushed after a final text-only assistant response.
+- Batches flush after a final text-only assistant response.
 - Only summarized `toolResult` messages are filtered from future LLM context.
-- Assistant tool-call blocks and their arguments remain.
-- Custom messages, including summaries, remain.
+- Assistant tool-call blocks and arguments remain.
+- Custom messages and prune summaries remain.
 - Original tool results remain in the pruner's session-backed index.
 
-### 11.2 Resulting lifecycle
+### 11.2 Lifecycle
 
 ```text
 Activate scope
--> lightweight pointer custom message
--> LLM calls stacked_context_rules
--> full rule body appears as tool result
--> final agent response completes
--> pruner may summarize and remove the full tool result
--> pointer and assistant tool-call arguments remain visible
--> LLM can repeat the same tool call when full rules are needed again
+-> pointer custom message
+-> model calls stacked_context_rules
+-> full body appears as tool result
+-> final agent response
+-> pruner may summarize and remove the body
+-> pointer and call arguments remain visible
+-> model can repeat the call when the full body is needed again
 ```
 
-No automatic `context_with_system` reinsertion is performed.
+No `context_with_system` automatic reinsertion is performed.
 
-### 11.3 Additional recovery paths
+### 11.3 Additional recovery
 
-The design supports, but does not require, `context_tree_query` recovery through prune-summary `tN` references.
-
-The dedicated tool remains the stable semantic API because it can retrieve by scope and return the current bundle after compaction.
+Prune-summary `tN` references may be used with `context_tree_query`, but the dedicated tool is the stable semantic API and returns the current bundle after compaction.
 
 ### 11.4 Behavioral limit
 
-Pruned rules are recoverable, not guaranteed to remain visible on every request. The stable pointer and tool description instruct the model to reload before relying on absent rules; this does not claim perfect model compliance.
+Pruned bodies are recoverable, not guaranteed visible on every request. Stable pointers and tool instructions reduce the chance of omission but do not guarantee model compliance.
 
-## 12. Compaction and refresh
+## 12. Refresh and persistence
 
-Ordinary read/write/edit activity does not refresh an already activated bundle.
+### Ordinary activity
 
-On compaction:
+Already active bundles retain their content snapshots. Source edits do not automatically refresh them.
 
-1. Re-read source files for every active scope.
-2. Recompute selected sources, bundle content, and content hashes.
+### Compaction or explicit reload
+
+1. Re-read sources for active scopes.
+2. Recompute sources, canonical content, and content hashes.
 3. Preserve scope references.
 4. Remove deleted sources and add newly applicable sources.
-5. Persist the refreshed table.
-6. Emit fresh lightweight pointers where required by the rebuilt context.
+5. Persist refreshed bundles.
+6. Reconcile lightweight pointers in the rebuilt context.
 
-Explicit `/reload` performs the same reconciliation and also rediscovers skills.
+No full rule body is automatically injected after refresh.
 
-No filesystem watcher is used.
+### Persistence
 
-## 13. Persistence and restoration
+Use `pi.appendEntry()` or equivalent branch-local session state to persist:
 
-Persist the active bundle table with `pi.appendEntry()` or equivalent session-local state.
-
-Persist enough information to restore without depending on pruned messages:
-
-- Normalized scope and full scope hash.
+- Normalized scope and full hash.
 - Content hash.
-- Source paths and source identities.
-- Content snapshot used by the current bundle.
-- Active/disposed state and state revision.
-
-On session start, tree navigation, fork, or resume:
-
-- Restore state from the current session branch.
-- Rebuild the in-memory table.
-- Reconcile the model-visible pointer state.
-- Preserve the distinction between ordinary prune and compaction.
+- Source paths and identities.
+- Current content snapshot.
+- Active state and revision.
 
 Process memory alone is insufficient.
 
+On resume, fork, or tree navigation, restore only state belonging to the selected branch and reconcile pointer visibility.
+
+## 13. Budgets
+
+Default limit:
+
+```text
+64 KiB per rule bundle, configurable
+```
+
+A bundle exceeding the limit returns an explicit `budget_exceeded` response identifying the scope, size, and sources.
+
+Silent truncation, summarization, or partial output presented as complete is forbidden. Users can adjust ignore configuration or the budget and then reload.
+
+The pointer and `listActive` index should remain small and deterministic.
+
 ## 14. Cache behavior
 
-The design is cache-conscious but does not promise provider-specific cache hits.
-
-- Native Pi system prompts are not modified for each rule recovery.
+- Native system prompts are not modified for rule recovery.
 - Pointers are stable and normally retained.
 - Tool calls and results append at the conversation tail.
-- No historical rule messages are rewritten.
-- No unchanged full snapshot is emitted each turn.
-- Pruning may intentionally invalidate cached prefixes to reduce future context size.
-- Rule bodies are not automatically appended again after pruning.
+- Historical messages are not rewritten.
+- Unchanged scopes emit no new pointer or body.
+- Pruning may intentionally invalidate cached prefixes to reduce future context.
+- Compact and reload are deliberate state rebuild boundaries.
 
-Compaction and explicit reload are deliberate context rebuild boundaries.
+Provider-specific cache hits are not guaranteed.
 
-## 15. Limits and safety
+## 15. Safety and limits
 
-- Rule discovery stays within the session cwd subtree.
-- Outside paths are rejected rather than activating external instructions.
+- Targets must remain inside session cwd.
+- Ancestor discovery stops at the nearest `.git` or `.repo` root.
+- Outside targets do not activate external rules.
 - Recursive symlink traversal must not escape the workspace or create cycles.
-- Rule files are treated as text, never executed.
-- Bundle size is bounded by a configurable budget, defaulting to 64 KiB.
-- If the budget is exceeded, output must explicitly report omitted or truncated sources; silent truncation is forbidden.
-- Budget-based selection is operational limiting, not semantic conflict resolution.
+- Rule files are text and are never executed.
+- No network access or other harness process is used.
 
 ## 16. Diagnostics
 
-Diagnostics must support explaining a file or directory scope and reporting:
+Diagnostics must report:
 
-- Normalized scope and scope reference.
-- Content hash and active status.
-- Selected source files and their order.
-- Skipped conditional or unsupported files.
-- Native files deliberately excluded as duplicates.
-- Pointer emission and tool-loading history.
+- Workspace root and target scope.
+- Scope reference and content hash.
+- Every selected source in deterministic order.
+- Skipped conditional files.
+- Pointer and tool-loading history.
 - Pruned/recovered status when observable.
-- Sources changed, added, or removed on compact/reload.
-- Budget omissions or truncation.
+- Refresh changes after compact/reload.
+- Budget failures.
+
+Instruction files must be explicitly absent from rule diagnostics except as a cross-reference to the instructions specification.
 
 ## 17. Acceptance criteria
 
-### Deep paths
+### Upward ancestor discovery
 
-Reading `A/B/C/D/E/F.py` activates scope `A/B/C/D/E` and discovers every applicable intermediate directory without scanning sibling subtrees.
+Given cwd `repo/A/B` and target `repo/A/B/C/D/F.py`, applicable rule packs from `repo`, `repo/A`, `repo/A/B`, `repo/A/B/C`, and `repo/A/B/C/D` appear in one bundle.
+
+### Root boundary
+
+Nothing above the nearest `.git` or `.repo` root is discovered. `.git` files and directories both identify a root.
+
+### Sibling exclusion
+
+Rules in `repo/A/B/X` do not enter the bundle for `repo/A/B/C/D/F.py`.
 
 ### Same-directory reuse
 
-Two files in the same parent directory produce one scope reference and one pointer.
-
-### Independent branches
-
-Files below `A/B/C/D/E` and `A/B/X/Y` receive different bundles; neither branch is described as overriding the other.
-
-### No semantic priority
-
-Conflicting source texts are both preserved without conflict classification or priority commentary.
+Two files in one parent directory produce one scope reference and one pointer.
 
 ### Prune integration
 
 After a simulated `agent-message` flush:
 
-- The full rule tool result is removed from future context.
-- The lightweight pointer remains.
-- The assistant tool-call arguments remain.
-- Repeating the call with the same scope reference returns the complete bundle exactly once in the new tool result.
+- The full rule tool result is absent from future context.
+- The pointer remains.
+- Assistant tool-call arguments remain.
+- Repeating the call returns the complete current bundle once in the new result.
 
 ### Missing-reference recovery
 
-`listActive` reveals active references without returning bodies. `directory` resolves an active scope without requiring the model to calculate a hash.
+`listActive` returns references without bodies. `directory` resolves an active scope without model-side hashing.
 
 ### No automatic refresh
 
-Editing a rule file does not change the bundle before compaction or explicit reload.
+Editing a rule file does not alter its active bundle before compact or reload.
 
 ### Compact refresh
 
-After compaction, modified content has a new content hash, deleted rules are absent, and the scope reference is unchanged.
+Modified sources receive a new content hash, deleted sources disappear, and scope references remain unchanged.
 
-### Restoration
+### Budget overflow
 
-Session resume reconstructs active bundles even when earlier rule tool results and pointers are no longer in model-visible history.
+An oversized bundle returns `budget_exceeded`, never a silently partial body.
 
 ### Cache stability
 
-A request with no new scope, refresh, or explicit tool recovery emits no additional rule message and rewrites no historical message.
+A request with no new activation, recovery, or lifecycle change adds no rule message and rewrites no history.
 
 ## 18. Explicitly rejected designs
 
-- Automatically restoring every pruned rule before every LLM request.
-- Injecting full rule bodies as permanent custom messages.
-- Replacing a complete versioned rule snapshot every turn.
-- Declaring deeper rules to be semantic overrides.
-- Refreshing source files after every tool call.
-- Depending solely on a prune summary to preserve complete rules.
-- Requiring the model to calculate SHA-256 itself.
-- Keeping the active rule table only in process memory.
+- Including `AGENTS.md` or `CLAUDE.md` in a rule bundle.
+- Injecting rule bodies as permanent custom messages.
+- Automatically restoring all pruned rule bodies every turn.
+- Replacing a complete versioned snapshot every turn.
+- Declaring semantic priority between sources.
+- Depending solely on prune summaries to preserve complete rules.
+- Requiring models to calculate hashes.
+- Keeping bundle state only in process memory.
