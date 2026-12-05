@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
@@ -226,6 +226,40 @@ describe("status and explain commands", () => {
 
     assert.equal(api.entries.length, entriesBefore, "explain writes no session entries");
     assert.equal(api.sentMessages.length, messagesBefore, "explain sends no context messages");
+  });
+
+  it("reports the descendant instruction chain when cwd and target enter through an alias", async () => {
+    const fixture = await createFixture();
+    await writeFile(path.join(fixture.cwd, "AGENTS.md"), "# native cwd\n");
+    // A junction resolves to the same directory without following file symlinks,
+    // so this reproduces the short/long identity split that a Windows 8.3
+    // temporary root produces on CI on every platform.
+    const alias = path.join(fixture.root, "alias-repo");
+    await symlink(fixture.repo, alias, "junction");
+    const aliasCwd = path.join(alias, "A", "B");
+    const canonicalCwd = await realpath(fixture.cwd);
+    const api = createFakeApi(() => undefined);
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createFakeContext(aliasCwd, true);
+
+    const explain = await runCommand(api, ctx, `explain ${path.join("C", "D", "file.py")}`);
+
+    assert.match(explain, new RegExp(`Session cwd: ${escapeRegExp(aliasCwd)}`));
+    assert.doesNotMatch(explain, /outside the session cwd/);
+    assert.match(
+      explain,
+      new RegExp(`native \\(excluded\\): ${escapeRegExp(path.join(canonicalCwd, "AGENTS.md"))}`),
+    );
+    assert.match(
+      explain,
+      new RegExp(`extension: ${escapeRegExp(path.join(canonicalCwd, "C", "AGENTS.md"))}`),
+    );
+    assert.ok(
+      explain.indexOf(`native (excluded): ${path.join(canonicalCwd, "AGENTS.md")}`) <
+        explain.indexOf(`extension: ${path.join(canonicalCwd, "C", "AGENTS.md")}`),
+      "the chain stays ordered from the native cwd outward to the descendant",
+    );
+    assert.match(explain, /scope: C[\\/]\*\*/);
   });
 
   it("reports an outside-cwd target without extension instructions", async () => {

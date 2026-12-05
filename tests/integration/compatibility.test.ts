@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -177,10 +177,16 @@ describe("pi-subdir-context 1.1.7 native boundary", () => {
 
     // pi-subdir-context 1.1.7 excludes the session cwd's own file and stops at
     // cwd; this extension additionally never visits ancestors above cwd.
+    // Discovery reports realpath canonical files, so both sides are compared in
+    // canonical form; a Windows 8.3 temporary root makes the fixture cwd a
+    // short alias of the same directories.
     const chain = await discoverInstructionChain(target, cwd);
     assert.deepEqual(
-      chain.map((candidate) => candidate.selectedPath),
-      [path.join(cwd, "AGENTS.md"), path.join(cwd, "C", "AGENTS.md")],
+      await Promise.all(chain.map((candidate) => realpath(candidate.selectedPath))),
+      await Promise.all([
+        realpath(path.join(cwd, "AGENTS.md")),
+        realpath(path.join(cwd, "C", "AGENTS.md")),
+      ]),
     );
     assert.deepEqual(
       chain.map((candidate) => candidate.native),
@@ -190,8 +196,8 @@ describe("pi-subdir-context 1.1.7 native boundary", () => {
 
     const directRead = await discoverInstructionChain(path.join(cwd, "C", "AGENTS.md"), cwd);
     assert.deepEqual(
-      directRead.map((candidate) => candidate.selectedPath),
-      [path.join(cwd, "AGENTS.md")],
+      await Promise.all(directRead.map((candidate) => realpath(candidate.selectedPath))),
+      await Promise.all([realpath(path.join(cwd, "AGENTS.md"))]),
       "a direct instruction read is excluded from its own chain",
     );
   });

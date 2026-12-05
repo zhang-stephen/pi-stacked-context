@@ -110,7 +110,12 @@ async function appendInstructionExplanation(
     `  budgets: file ${config.instructions.maxFileBytes} bytes; addition ${config.instructions.maxInjectionBytes} bytes; visible ${config.instructions.maxVisibleBytes} bytes`,
   );
   lines.push("  native range: the session cwd and its ancestors stay Pi-native");
-  if (!isInside(cwd, targetDirectory)) {
+  // Containment and the instruction chain compare physical identity, so a
+  // session cwd that was started through an alias form such as a Windows 8.3
+  // temp root still contains its real path. The reported cwd above keeps the
+  // form the session was started with.
+  const canonicalCwd = await resolveInstructionPath(cwd);
+  if (!isInside(canonicalCwd, targetDirectory)) {
     lines.push("  target directory is outside the session cwd: no extension-managed instructions");
     return;
   }
@@ -123,7 +128,7 @@ async function appendInstructionExplanation(
   // an instruction-file target uses its real path so it is excluded from its own
   // chain, matching the read path.
   const chainTarget = instructionTarget ?? path.join(targetDirectory, "stacked-context-explain");
-  const candidates = await discoverInstructionChain(chainTarget, cwd);
+  const candidates = await discoverInstructionChain(chainTarget, canonicalCwd);
   if (candidates.length === 0) {
     lines.push("  candidates: none");
     return;
