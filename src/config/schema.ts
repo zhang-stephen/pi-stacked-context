@@ -29,11 +29,28 @@ export function isValidAdapterName(name: string): boolean {
   return ADAPTER_NAME_PATTERN.test(name);
 }
 
+/** Why a name cannot be declared as an adapter, or null when the name is valid. */
+export function adapterNameProblem(name: string): string | null {
+  if (name.length === 0) {
+    return "Enter an adapter name.";
+  }
+  if (UNSAFE_ADAPTER_NAMES.has(name)) {
+    return `Adapter name "${name}" is not allowed; choose another name.`;
+  }
+  if (RESERVED_ADAPTER_NAMES.has(name)) {
+    return name === "agents"
+      ? '"agents" is reserved; use skills.agentSkills for the standard locations or a differently named adapter for a nonstandard location.'
+      : '"agentSkills" is reserved; use the skills.agentSkills switches instead.';
+  }
+  if (!ADAPTER_NAME_PATTERN.test(name)) {
+    return "Use ^[A-Za-z0-9][A-Za-z0-9_-]*$ so the name stays one literal settings key.";
+  }
+  return null;
+}
+
 /** True when an adapter name can be declared and edited in the settings dialog. */
 export function isDeclarableAdapterName(name: string): boolean {
-  return (
-    !UNSAFE_ADAPTER_NAMES.has(name) && !RESERVED_ADAPTER_NAMES.has(name) && isValidAdapterName(name)
-  );
+  return adapterNameProblem(name) === null;
 }
 
 export interface AdapterLayer {
