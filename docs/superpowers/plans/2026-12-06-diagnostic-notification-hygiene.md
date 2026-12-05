@@ -23,7 +23,7 @@ Keep each behavior commit green with its tests; release-please aggregates the `f
 - [x] Implement normal-absence handling and generation-aware, branch-local changed-snapshot notification gating.
 - [x] Add failing status tests rejecting effective configuration JSON, raw layer values, and per-adapter detail duplication.
 - [x] Redesign status as workspace/trust, resource, source-count, and diagnostic summaries; retain detailed channels and provenance in explain.
-- [ ] Update README with warning scenarios, notification grouping, `showWarnings`, and the status/explain boundary.
+- [x] Update README with warning scenarios, notification grouping, `showWarnings`, and the status/explain boundary.
 - [x] Run fresh full verification and both zero-vulnerability audits, then finish the focused commit series with a user-facing `feat` for compact status and updated plan/STATUS state.
 
 ## Controller Review and Release

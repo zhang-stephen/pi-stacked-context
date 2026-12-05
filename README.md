@@ -5,7 +5,7 @@ It discovers skill roots on disk and hands the physical directories to Pi, which
 
 **Milestone status.** All four 1.x functional milestones are implemented, reviewed, released, and recorded: configured skill discovery with layered configuration, directory instructions, additive rule packs, and the operations and diagnostics surface.
 The npm registry's `latest` tag serves `2.0.0`.
-The Agent Skills source-model amendment released its breaking source model in `2.0.0`; diagnostics/status and nested adapter settings remain planned milestones.
+The Agent Skills source-model amendment released its breaking source model in `2.0.0`; the diagnostics and compact-status milestone is implemented locally and still awaits its `2.1.0` release, and nested adapter settings remain planned.
 
 ## Install
 
@@ -235,8 +235,8 @@ The extension defines exactly three commands under one `stacked-context` command
 | Command | Behavior |
 | --- | --- |
 | `/stacked-context settings` | Open the native Global/Project settings editor |
-| `/stacked-context status` | Print effective configuration, provenance, discovery state, and diagnostics |
-| `/stacked-context explain <path>` | Explain the instruction and rule state that applies to one path |
+| `/stacked-context status` | Print a compact operational summary of workspace, trust, enablement, source counts, and diagnostics |
+| `/stacked-context explain <path>` | Explain Agent Skills and adapter channels, instructions, rules, and diagnostics for one path |
 
 There is no extension reload command.
 `/stacked-context reload` is rejected with guidance to use Pi's native `/reload` command instead.
@@ -259,27 +259,31 @@ The dialog also edits root markers, ignore patterns, and the user-level warning 
 ### Status
 
 `/stacked-context status` is read-only and reuses the same configuration, skill discovery, instruction state, and rule state as normal operation.
-It reports:
+It is a compact operational summary:
 
-- Session cwd, project trust, workspace root, and matched root marker.
-- Global and project settings paths, including a project path that is known but ignored because the project is untrusted.
-- Every effective value with provenance: `Default`, `Global`, `Project`, `Disabled by global policy`, `Clamped by budget policy`, or `Ignored because project is untrusted`.
-- Standard Agent Skills channel state, plus declared adapter raw and effective `global`/`local` values, including disabled channels.
-- Final skill roots, scan duration, and discovery diagnostics.
-- Known instruction snapshots with scope, content hash, byte size, revision, and visible or pruned state, plus the visible byte total and current generation.
-- Active rule scopes with scope reference, content hash, byte size, source count, revision, and pointer state.
-- User-level UI settings and the latest recorded warning or error snapshots.
+- Session cwd, workspace root, and matched root marker.
+- Project trust, including that an untrusted project's settings are ignored.
+- Resource enablement for skills, instructions, and rules, and whether warning notifications are shown.
+- Standard Agent Skills channel state and the declared adapter names or count.
+- Discovered skill-root, instruction-source, and active rule scope counts.
+- At most nine actionable diagnostics from the current configuration and skill passes and the latest recorded instruction and rule passes.
+
+Status never prints effective configuration JSON, raw layer values, budget values, or a per-adapter `global`/`local` table.
+Use `/stacked-context explain <path>` for per-target detail.
 
 ### Explain
 
 `/stacked-context explain <path>` resolves a file or directory against the session cwd and reports, without modifying context or reading unrelated session content:
 
 - Canonical target, target kind, session cwd, workspace root, and root marker.
+- The standard Agent Skills channels with provenance, the discovered skill roots, and every declared adapter channel value with provenance, including disabled channels.
 - The instruction candidate chain from cwd to the target directory, with native entries marked as excluded.
 - Selected instruction sources, scope labels, content hashes, revisions, and whether each snapshot is visible or recoverable.
 - The rule scope, stable scope reference, active bundle hash, sources, activation and pointer state, and budget.
 - Recovery instructions for pruned rule bodies through `stacked_context_rules` and the stable scope reference.
 - Recorded warning and error snapshots for configuration, instructions, and rules.
+
+Explain prints effective channel values and provenance because it owns source detail; neither command rewrites a configured value.
 
 ### Diagnostic persistence
 
@@ -288,6 +292,17 @@ Informational passes are reproduced from live state instead of being persisted.
 Diagnostics state uses its own session entry kind, so instruction snapshots and rule bundles are never mixed with reporting history.
 Resume and tree navigation restore only the selected branch's recorded diagnostics, and compaction or native `/reload` starts a new diagnostics generation.
 If diagnostics recording or rendering fails, instruction injection and rule tool results keep working.
+
+### Diagnostic notifications
+
+Warnings and errors are recorded as described above, but a notification is emitted only when a pass becomes a new actionable snapshot in the current diagnostics generation.
+
+- Repeated tool results with unchanged diagnostics stay silent.
+- All new warnings and errors for one resource in one processing event produce at most one summary notification, never one notification per item.
+- The summary names the counted level, the diagnostic codes, and `/stacked-context status` for detail.
+- Informational passes never notify.
+- `ui.showWarnings` controls these notifications only.
+  It never suppresses tool-result errors, recorded diagnostics, status, or explain output.
 
 ## Configuration
 
@@ -350,7 +365,13 @@ Each discovery pass collects diagnostics for settings problems, adapter values, 
 Sensitive environment values are never printed; a missing variable is reported by name only.
 Instruction handling adds diagnostics for the native versus extension-managed range, the selected candidate per directory, content hashes and the compact/reload generation, re-additions caused by lost visibility, and rejected atomic additions with budget usage.
 Rule handling adds diagnostics for the workspace root and scope, the scope reference and content hash, every selected source, skipped conditional files, unreadable rule directories or outside-workspace sources, and budget failures.
-Warnings and errors raised while handling a tool result are also shown to the user when `ui.showWarnings` is enabled.
+
+A normally absent `AGENTS.override.md`, `AGENTS.md`, or `CLAUDE.md`, and a normally absent `.agents/rules` or `.claude/rules` directory, are non-events.
+They produce no diagnostic, no persisted history entry, and no notification, and removal after an earlier pass is equally silent.
+A stat, read, or permission failure on an existing source stays fail-closed and reports an actionable diagnostic instead of falling back or skipping silently.
+
+Actionable warnings and errors therefore come from real problems such as an unreadable or rejected settings file, an invalid field or adapter value, an unset environment variable in a global adapter, an unsafe local glob, an unreadable scan directory, a candidate outside the workspace, an unreadable instruction source, an exceeded instruction or rule budget, and a rejected atomic instruction addition.
+Warnings and errors raised while handling a tool result are summarized to the user when `ui.showWarnings` is enabled.
 `/stacked-context status` and `/stacked-context explain <path>` render the same structured diagnostics read-only, including recorded warning and error snapshots from the current branch.
 
 ## Support matrix
@@ -365,6 +386,7 @@ Warnings and errors raised while handling a tool result are also shown to the us
 | `/stacked-context settings`, `/stacked-context status`, `/stacked-context explain <path>` | Released in the `1.3.0` milestone |
 | Settings dialog and provenance display | Released in the `1.3.0` milestone |
 | Diagnostics persistence and cross-resource hardening | Released in the `1.3.0` milestone |
+| Compact status, notification grouping, and silent normal absence | Implemented; releases in `2.1.0` |
 | Repository text policy check (`npm run check:text`) | Available for contributors |
 
 ## Compatibility
@@ -394,11 +416,13 @@ No extension depends on another extension being installed.
 | Skill roots are missing | Check `/stacked-context status` for missing variables, unreadable directories, outside-workspace candidates, or an adapter that was never declared |
 | A `project` adapter field is rejected | Replace it with `local`; version 2.0.0 has no compatibility reader |
 | A custom adapter has no settings field | Declare its name in `settings.json` first; the dialog adds fields only for declared adapters |
+| A diagnostic stops notifying | Only a newly changed actionable snapshot notifies; run `/stacked-context status` for the recorded summary |
+| A missing `AGENTS.md` reports nothing | Normal absence is a non-event by design; trust a project or create the file when you expect instructions |
 
 ## Known unexecuted checks
 
 - Symlink tests report a platform skip when the operating system cannot create symlinks for the test user; they are never counted as passes.
-- Windows drive and UNC validation uses pure path checks on every platform; the CI matrix runs the full suite on Ubuntu and Windows with Node 22 and 24.
+- Windows drive, UNC, and case-folding behavior is covered by pure string and unit tests on every platform, so no Windows GitHub Actions runner is used.
 - `pi-subdir-context@1.1.7` is inspected from its published source rather than executed because of its older Pi peer range.
 
 ## Security boundaries
@@ -413,6 +437,7 @@ No extension depends on another extension being installed.
 ## Development
 
 Requires Node.js 22.19 or newer.
+Push CI runs `npm run check` on Ubuntu with Node 22, 24, and 26; it stays limited to pushes on `master` and declares no Windows runner.
 
 ```bash
 npm ci
