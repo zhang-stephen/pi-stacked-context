@@ -13,6 +13,7 @@ import {
   invokeRulesTool,
   resultDetails,
   resultText,
+  ruleBranchEntries,
   ruleToolResult,
   writeRuleFile,
 } from "./rule-harness.js";
@@ -131,6 +132,73 @@ describe("additive rule activation", () => {
     const siblingPointer = api.sentMessages[2];
     assert.ok(siblingPointer);
     assert.deepEqual(pointerScopes([siblingPointer]), [path.join("A", "B", "X")]);
+  });
+
+  it("activates an aliased cwd and a not-yet-created write target under one canonical scope", async () => {
+    const fixture = await createRuleFixture();
+    vi.stubEnv("PI_CODING_AGENT_DIR", fixture.agentDir);
+    await writeRuleFile(fixture.repo, ".agents", "root.md", "root body\n");
+    await writeRuleFile(path.join(fixture.cwd, "C"), ".agents", "c.md", "c body\n");
+    const alias = path.join(fixture.root, "alias-repo");
+    await symlink(fixture.repo, alias, "junction");
+    const aliasCwd = path.join(alias, "A", "B");
+
+    const api = createRuleFakeApi();
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createRuleFakeContext(aliasCwd);
+    await api.emit("session_start", { type: "session_start", reason: "startup" }, ctx);
+    assert.deepEqual(
+      pointerScopes(api.sentMessages),
+      [path.join("A", "B")],
+      "the aliased cwd resolves to its native workspace-relative scope label",
+    );
+
+    // Write results name a file that did not exist before the call, so realpath
+    // falls back to the nearest existing ancestor and must still match the
+    // canonical cwd instead of the alias form.
+    await api.emit(
+      "tool_result",
+      ruleToolResult({
+        toolName: "write",
+        toolCallId: "write-call",
+        input: { path: path.join(aliasCwd, "C", "new.py"), content: "" },
+      }),
+      ctx,
+    );
+
+    assert.deepEqual(pointerScopes(api.sentMessages), [
+      path.join("A", "B"),
+      path.join("A", "B", "C"),
+    ]);
+    const deepPointer = api.sentMessages[1];
+    assert.ok(deepPointer);
+    const ref = /Scope-Ref: (scope_[0-9a-f]+)/.exec(deepPointer.content)?.[1] ?? "";
+    assert.notEqual(ref, "");
+
+    const loaded = await invokeRulesTool(api, ctx, { scopeRef: ref });
+    const body = resultText(loaded);
+    assert.equal(resultDetails(loaded).status, "current");
+    assert.ok(body.includes(`Scope: ${path.join("A", "B", "C")}`));
+    assert.match(body, /root body/);
+    assert.match(body, /c body/);
+
+    const byDirectory = await invokeRulesTool(api, ctx, { directory: path.join("A", "B", "C") });
+    assert.equal(resultDetails(byDirectory).status, "current");
+    assert.match(resultText(byDirectory), /c body/);
+
+    // Reload restores branch state by native scope label and preserves the
+    // reference even though every restart enters through the alias form.
+    const reloadedApi = createRuleFakeApi();
+    extension(reloadedApi as unknown as ExtensionAPI);
+    const reloadedContext = createRuleFakeContext(aliasCwd, ruleBranchEntries(api.entries));
+    await reloadedApi.emit(
+      "session_start",
+      { type: "session_start", reason: "reload" },
+      reloadedContext,
+    );
+    const restored = await invokeRulesTool(reloadedApi, reloadedContext, { scopeRef: ref });
+    assert.equal(resultDetails(restored).status, "current");
+    assert.ok(resultText(restored).includes(`Scope-Ref: ${ref}`));
   });
 
   it("activates successful write, edit, and list targets but not failures, nesting, or bash", async () => {

@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { readdir as nodeReaddir } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "vitest";
 import { createDefaultConfig } from "../../src/config/defaults.js";
 import type { ReadDirectory } from "../../src/discovery/adapters.js";
+import { isInside, pathKey } from "../../src/discovery/paths.js";
 import {
   buildRuleBundle,
   canonicalBundleText,
@@ -22,6 +23,8 @@ import {
   discoverRulePack,
   discoverRuleSources,
   isConditionalRuleSource,
+  type RealpathPort,
+  resolveRulePath,
   ruleDirectoryChain,
   ruleScopeForDirectory,
 } from "../../src/rules/discover.js";
@@ -73,6 +76,26 @@ async function createRepository(): Promise<string> {
   return path.join(root, "repo");
 }
 
+/** Canonical form of a fixture path, matching what production resolves. */
+async function canonicalPath(target: string): Promise<string> {
+  try {
+    return await realpath(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+/**
+ * Directory alias for a repository. A junction resolves to the same directory
+ * without following file symlinks, so tests exercise the short/long identity
+ * split that Windows 8.3 temporary roots produce on CI on every platform.
+ */
+async function createRepositoryAlias(repo: string): Promise<string> {
+  const alias = path.join(path.dirname(repo), "alias");
+  await symlink(repo, alias, "junction");
+  return alias;
+}
+
 async function writeRules(
   directory: string,
   sourceDirectory: ".agents" | ".claude",
@@ -83,6 +106,24 @@ async function writeRules(
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, content);
   return target;
+}
+
+/**
+ * Injected realpath port that fails named paths with their given native error
+ * code, so absent-path and real-error handling can be told apart without
+ * depending on the filesystem's permission model.
+ */
+function simulatedRealpath(failures: ReadonlyMap<string, string>): RealpathPort {
+  const codes = new Map(
+    [...failures].map(([target, code]) => [pathKey(path.resolve(target)), code] as const),
+  );
+  return async (value) => {
+    const code = codes.get(pathKey(path.resolve(value)));
+    if (code !== undefined) {
+      throw Object.assign(new Error(`simulated ${code} for ${value}`), { code });
+    }
+    return realpath(value);
+  };
 }
 
 /** Injected readdir that fails one directory exactly as a permission error would. */
@@ -298,17 +339,115 @@ describe("rule source discovery", () => {
   it("builds the discovery chain only between the workspace root and the scope", async () => {
     const repo = await createRepository();
     await mkdir(path.join(repo, "A", "B", "C"), { recursive: true });
+    const canonicalRepo = await canonicalPath(repo);
 
     const scope = await ruleScopeForDirectory(repo, path.join(repo, "A", "B", "C"));
     assert.equal(scope, path.join("A", "B", "C"));
     assert.deepEqual(await ruleDirectoryChain(repo, scope ?? ""), [
-      repo,
-      path.join(repo, "A"),
-      path.join(repo, "A", "B"),
-      path.join(repo, "A", "B", "C"),
+      canonicalRepo,
+      path.join(canonicalRepo, "A"),
+      path.join(canonicalRepo, "A", "B"),
+      path.join(canonicalRepo, "A", "B", "C"),
     ]);
     assert.equal(await ruleScopeForDirectory(repo, repo), ".");
     assert.equal(await ruleScopeForDirectory(repo, path.join(repo, "..")), null);
+  });
+
+  it("keeps one canonical identity for an aliased root and a not-yet-created target", async () => {
+    const repo = await createRepository();
+    await mkdir(path.join(repo, "A", "B"), { recursive: true });
+    await writeRules(repo, ".agents", "root.md", "root\n");
+    const alias = await createRepositoryAlias(repo);
+    const canonicalRepo = await canonicalPath(repo);
+    const aliasScopeDirectory = path.join(alias, "A", "B");
+
+    assert.equal(await ruleScopeForDirectory(alias, aliasScopeDirectory), path.join("A", "B"));
+    assert.deepEqual(await ruleDirectoryChain(alias, path.join("A", "B")), [
+      canonicalRepo,
+      path.join(canonicalRepo, "A"),
+      path.join(canonicalRepo, "A", "B"),
+    ]);
+
+    // A write target does not exist when its result activates a scope, so the
+    // canonical identity has to come from its nearest existing ancestor.
+    assert.equal(
+      await resolveRulePath(path.join(aliasScopeDirectory, "new.md")),
+      path.join(canonicalRepo, "A", "B", "new.md"),
+    );
+
+    const pack = await discoverRulePack(alias, path.join("A", "B"));
+    assert.deepEqual(
+      pack.sources.map((entry) => entry.workspaceRelativePath),
+      [path.join(".agents", "rules", "root.md")],
+    );
+    assert.equal(
+      pack.sources[0]?.sourcePath,
+      path.join(canonicalRepo, ".agents", "rules", "root.md"),
+    );
+  });
+
+  it("canonicalizes an absent target through its nearest existing ancestor", async () => {
+    const repo = await createRepository();
+    await mkdir(path.join(repo, "A"), { recursive: true });
+    const alias = await createRepositoryAlias(repo);
+    const canonicalRepo = await canonicalPath(repo);
+    const absentTarget = path.join(alias, "A", "new", "deep.md");
+    const expected = path.join(canonicalRepo, "A", "new", "deep.md");
+
+    assert.equal(await resolveRulePath(absentTarget), expected);
+
+    // Only a path segment that is absent justifies the ancestor fallback.
+    for (const code of ["ENOENT", "ENOTDIR"]) {
+      assert.equal(
+        await resolveRulePath(absentTarget, simulatedRealpath(new Map([[absentTarget, code]]))),
+        expected,
+        `${code} marks an absent segment, so the ancestor walk canonicalizes the target`,
+      );
+    }
+  });
+
+  it("keeps the absolute alias form when realpath fails for a real error", async () => {
+    const repo = await createRepository();
+    await mkdir(path.join(repo, "A"), { recursive: true });
+    const alias = await createRepositoryAlias(repo);
+    const canonicalRepo = await canonicalPath(repo);
+    const existingTarget = path.join(alias, "A", "existing.md");
+    await writeFile(existingTarget, "existing\n");
+    const nearestAncestorForm = path.join(canonicalRepo, "A", "existing.md");
+
+    // An existing target that cannot be canonicalized must not borrow the
+    // identity of its parent, or containment would accept an alias form.
+    for (const code of ["EACCES", "EPERM", "EIO", "ELOOP"]) {
+      const resolved = await resolveRulePath(
+        existingTarget,
+        simulatedRealpath(new Map([[existingTarget, code]])),
+      );
+
+      assert.equal(
+        resolved,
+        path.resolve(existingTarget),
+        `${code} is not an absent path, so the target is not canonicalized through an ancestor`,
+      );
+      assert.notEqual(resolved, nearestAncestorForm);
+      assert.equal(
+        isInside(canonicalRepo, resolved),
+        false,
+        "containment keeps rejecting the alias form instead of a falsely canonical path",
+      );
+    }
+
+    // A real error after the walk started must not finish the canonicalization.
+    const partiallyAbsentTarget = path.join(alias, "A", "new", "deep.md");
+    const resolved = await resolveRulePath(
+      partiallyAbsentTarget,
+      simulatedRealpath(
+        new Map([
+          [partiallyAbsentTarget, "ENOENT"],
+          [path.join(alias, "A", "new"), "EIO"],
+        ]),
+      ),
+    );
+    assert.equal(resolved, path.resolve(partiallyAbsentTarget));
   });
 
   it("terminates recursive symlink cycles and ignores links outside the workspace", async (testContext) => {
@@ -344,11 +483,13 @@ describe("rule source discovery", () => {
     const repo = await createRepository();
     await writeRules(repo, ".agents", "base.md", "base\n");
     await writeRules(repo, ".agents", path.join("blocked", "lost.md"), "lost\n");
-    const blocked = path.join(repo, ".agents", "rules", "blocked");
+    const alias = await createRepositoryAlias(repo);
+    // The discovery port receives the canonical directory that production passes.
+    const blocked = await canonicalPath(path.join(repo, ".agents", "rules", "blocked"));
 
-    const pack = await discoverRulePack(repo, ".", {
+    const pack = await discoverRulePack(alias, ".", {
       readdir: simulatedReadDirectory(
-        (directory) => path.resolve(directory) === path.resolve(blocked),
+        (directory) => pathKey(path.resolve(directory)) === pathKey(blocked),
         "EACCES",
       ),
     });
@@ -365,7 +506,7 @@ describe("rule source discovery", () => {
     assert.match(unreadable[0]?.message ?? "", /EACCES/);
     assert.ok(
       (unreadable[0]?.message ?? "").includes(blocked),
-      "the diagnostic must name the unreadable directory",
+      "the diagnostic must name the canonical unreadable directory",
     );
     assert.equal(
       pack.diagnostics.some((diagnostic) => diagnostic.code === "rule-scan-failed"),
@@ -384,11 +525,11 @@ describe("rule source discovery", () => {
       testContext.skip();
       return;
     }
-    const blocked = path.join(repo, ".agents", "rules", "blocked");
+    const blocked = await canonicalPath(path.join(repo, ".agents", "rules", "blocked"));
 
     const pack = await discoverRulePack(repo, ".", {
       readdir: simulatedReadDirectory(
-        (directory) => path.resolve(directory) === path.resolve(blocked),
+        (directory) => pathKey(path.resolve(directory)) === pathKey(blocked),
         "EACCES",
       ),
     });

@@ -27,6 +27,11 @@ export const SKIPPED_RULE_FILENAMES: ReadonlySet<string> = new Set([
 
 const ABSENT_PATH_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
 
+/** Realpath port, so tests can inject the failures a filesystem cannot stage. */
+export type RealpathPort = (targetPath: string) => Promise<string>;
+
+const defaultRealpath: RealpathPort = async (targetPath) => realpath(targetPath);
+
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 
 const PATHS_KEY_PATTERN = /^\s*paths\s*:/;
@@ -44,13 +49,40 @@ export interface RuleDiscoveryResult {
   diagnostics: Diagnostic[];
 }
 
-/** Canonical path when it exists, so a symlinked write and its source share one identity. */
-export async function resolveRulePath(targetPath: string): Promise<string> {
+/**
+ * Canonical path when it exists, so a symlinked write and its source share one
+ * identity. A target that does not exist yet, such as the file named by a
+ * successful write or edit, is canonicalized through its nearest existing
+ * ancestor with the missing suffix re-appended; otherwise an 8.3 short root and
+ * its long replacement would compare as different directories. Only absent
+ * segments justify that fallback: any other failure keeps the absolute input
+ * form, so containment still rejects an alias it could not canonicalize instead
+ * of accepting the identity of an ancestor.
+ */
+export async function resolveRulePath(
+  targetPath: string,
+  realpathPort: RealpathPort = defaultRealpath,
+): Promise<string> {
   const absolute = path.resolve(targetPath);
-  try {
-    return await realpath(absolute);
-  } catch {
-    return absolute;
+  const missingSegments: string[] = [];
+  let current = absolute;
+  while (true) {
+    try {
+      const canonical = await realpathPort(current);
+      return missingSegments.length === 0
+        ? canonical
+        : path.join(canonical, ...[...missingSegments].reverse());
+    } catch (error) {
+      if (!isAbsentPathError(error)) {
+        return absolute;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return absolute;
+      }
+      missingSegments.push(path.basename(current));
+      current = parent;
+    }
   }
 }
 
