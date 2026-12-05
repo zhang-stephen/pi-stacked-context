@@ -1,0 +1,35 @@
+---
+date: 2026-12-06
+status: in-progress
+title: Diagnostic Notification Hygiene
+spec: 2026-12-06-agent-skills-source-model.md
+progress: 0/1
+---
+
+# Diagnostic Notification Hygiene
+
+## Objective
+
+Ship `2.1.0` with silent normal instruction and rule-pack absence, coalesced actionable notifications, compact status output, and detailed per-target explain output.
+
+## Functional Commits
+
+Use separate focused commits for normal-absence handling, notification coalescing, status summary behavior, and README documentation.
+Keep each behavior commit green with its tests; release-please aggregates the `fix` / `feat` entries into `2.1.0`.
+
+- [ ] Add failing tests proving absent instruction files and rule-pack directories produce no diagnostics while permission and other filesystem failures remain actionable.
+- [ ] Add failing tests proving repeated unchanged diagnostics do not notify and one changed resource pass produces at most one summary notification.
+- [ ] Implement normal-absence handling and generation-aware, branch-local changed-snapshot notification gating.
+- [ ] Add failing status tests rejecting effective configuration JSON, raw layer values, and per-adapter detail duplication.
+- [ ] Redesign status as workspace/trust, resource, source-count, and diagnostic summaries; retain detailed channels and provenance in explain.
+- [ ] Update README with warning scenarios, notification grouping, `showWarnings`, and the status/explain boundary.
+- [ ] Run fresh full verification and both zero-vulnerability audits, then finish the focused commit series with a user-facing `feat` for compact status and updated plan/STATUS state.
+
+## Controller Review and Release
+
+Review the full diff, exact-SHA four-job CI, and release-please `2.1.0` PR before rebase merge.
+Verify Trusted Publishing, tag, GitHub release, npm version, and dist-tag before starting the nested-editor milestone.
+
+## Release Log
+
+Not released.

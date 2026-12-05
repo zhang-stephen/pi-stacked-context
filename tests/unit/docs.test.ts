@@ -9,12 +9,12 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const superpowersRoot = path.join(repositoryRoot, "docs", "superpowers");
 const specsRoot = path.join(superpowersRoot, "specs");
 const plansRoot = path.join(superpowersRoot, "plans");
-const mainSpecPath = path.join(specsRoot, "2026-12-05-resource-pipelines.md");
-const mainPlanPath = path.join(plansRoot, "2026-12-05-resource-pipelines.md");
+const mainSpecPath = path.join(specsRoot, "2026-12-06-agent-skills-source-model.md");
+const mainPlanPath = path.join(plansRoot, "2026-12-06-agent-skills-source-model.md");
 const statusPath = path.join(superpowersRoot, "STATUS.md");
 
 const approvedStatuses = new Set(["draft", "approved", "in-progress", "done", "superseded"]);
-const step8Pattern = /^- \[( |x)\] \*\*Step 8: Commit the functional milestone\*\*$/gm;
+const commitCheckboxPattern = /^- \[( |x)\] [^\n]*\bcommit\b[^\n]*$/gim;
 
 interface Document {
   readonly filePath: string;
@@ -80,33 +80,34 @@ function readProgress(document: Document): { numerator: number; denominator: num
   return { numerator: Number(match[1]), denominator: Number(match[2]) };
 }
 
-function countCheckedStep8(milestonePlans: readonly Document[]): number {
-  return milestonePlans.filter((plan) => {
-    let checked = false;
-    let found = false;
-    for (const match of plan.content.matchAll(step8Pattern)) {
-      found = true;
-      checked = match[1] === "x";
-    }
-    assert.ok(found, `${plan.relativePath} must contain a Step 8 commit checkbox`);
-    const progress = readProgress(plan);
-    assert.equal(progress.denominator, 1, `${plan.relativePath} must track one functional commit`);
-    assert.equal(
-      progress.numerator,
-      checked ? 1 : 0,
-      `${plan.relativePath} progress must match its Step 8 checkbox`,
-    );
-    return checked;
-  }).length;
+/**
+ * A bare filename names a document in the matching flat directory; a path with
+ * a separator resolves from the declaring document.
+ */
+function resolveDocumentReference(fromFile: string, reference: string, root: string): string {
+  const usesSeparator = reference.includes("/") || reference.includes("\\");
+  return usesSeparator
+    ? path.resolve(path.dirname(fromFile), reference)
+    : path.join(root, reference);
+}
+
+function countCheckedCommitBoxes(plan: Document): number {
+  const matches = [...plan.content.matchAll(commitCheckboxPattern)];
+  assert.equal(
+    matches.length,
+    1,
+    `${plan.relativePath} must contain exactly one functional commit checkbox`,
+  );
+  return matches[0]?.[1] === "x" ? 1 : 0;
 }
 
 function readPlanLinks(): string[] {
   const mainSpec = parseDocument(mainSpecPath);
-  const planLinks = mainSpec.frontMatter.plan;
+  const planLinks = mainSpec.frontMatter.plans;
   assert.ok(Array.isArray(planLinks), "the main spec must list its plans as a YAML block sequence");
   return planLinks.map((entry) => {
     assert.equal(typeof entry, "string", "main spec plan entries must be paths");
-    return entry as string;
+    return path.join(plansRoot, entry as string);
   });
 }
 
@@ -158,48 +159,75 @@ describe("superpowers documentation index", () => {
     }
   });
 
-  it("links every plan to the main spec and every domain spec to its governing plan", () => {
+  it("links every listed plan to the main spec and every governing plan to an existing plan", () => {
     const planLinks = readPlanLinks();
-    for (const planLink of planLinks) {
-      const planFile = path.resolve(specsRoot, planLink);
-      assert.ok(existsSync(planFile), `main spec plan link ${planLink} must resolve`);
+    for (const planFile of planLinks) {
+      assert.ok(existsSync(planFile), `main spec plan link ${planFile} must resolve`);
       const plan = parseDocument(planFile);
       assert.equal(
-        path.resolve(path.dirname(planFile), readStringField(plan, "spec")),
+        resolveDocumentReference(planFile, readStringField(plan, "spec"), specsRoot),
         mainSpecPath,
         `${plan.relativePath} must link back to the main spec`,
       );
     }
 
     for (const spec of listDocuments(specsRoot)) {
-      if (spec.filePath === mainSpecPath) {
+      const governingPlans = spec.frontMatter.plan;
+      if (governingPlans === undefined) {
         continue;
       }
-      const governingPlan = readStringField(spec, "plan");
-      assert.equal(
-        path.resolve(path.dirname(spec.filePath), governingPlan),
-        mainPlanPath,
-        `${spec.relativePath} must defer to the main plan`,
-      );
+      const references = Array.isArray(governingPlans) ? governingPlans : [governingPlans];
+      for (const reference of references) {
+        assert.equal(typeof reference, "string", `${spec.relativePath} plan entries must be paths`);
+        const planFile = resolveDocumentReference(spec.filePath, reference as string, plansRoot);
+        assert.ok(
+          existsSync(planFile),
+          `${spec.relativePath} governing plan ${planFile} must resolve`,
+        );
+      }
     }
   });
 
-  it("keeps progress counters aligned with the Step 8 commit checkboxes", () => {
+  it("keeps progress counters aligned with commit checkboxes and released milestones", () => {
     const mainPlan = parseDocument(mainPlanPath);
-    const planLinks = readPlanLinks();
-    const milestonePlans = planLinks
-      .map((planLink) => path.resolve(specsRoot, planLink))
+    const milestonePlans = readPlanLinks()
       .filter((planFile) => planFile !== mainPlanPath)
       .map(parseDocument);
 
-    assert.equal(milestonePlans.length, 4, "the main spec must list exactly four milestone plans");
+    assert.equal(milestonePlans.length, 3, "the main spec must list exactly three milestone plans");
 
     const progress = readProgress(mainPlan);
-    assert.equal(progress.denominator, 4, "the main plan must track four functional milestones");
+    assert.equal(progress.denominator, 3, "the main plan must track three functional milestones");
+
+    let committed = 0;
+    let released = 0;
+    for (const plan of milestonePlans) {
+      const milestoneProgress = readProgress(plan);
+      assert.equal(
+        milestoneProgress.denominator,
+        1,
+        `${plan.relativePath} must track one functional commit`,
+      );
+      const checked = countCheckedCommitBoxes(plan);
+      assert.equal(
+        milestoneProgress.numerator,
+        checked,
+        `${plan.relativePath} progress must match its functional commit checkbox`,
+      );
+      committed += checked;
+      if (readStringField(plan, "status") === "done") {
+        released += 1;
+      }
+    }
+
     assert.equal(
       progress.numerator,
-      countCheckedStep8(milestonePlans),
-      "the main plan numerator must equal the number of committed milestones",
+      released,
+      "the main plan numerator must equal the number of released milestones",
+    );
+    assert.ok(
+      progress.numerator <= committed,
+      "a released milestone must also have a committed functional change",
     );
   });
 
