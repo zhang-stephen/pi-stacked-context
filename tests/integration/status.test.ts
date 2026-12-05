@@ -255,6 +255,68 @@ describe("status and explain commands", () => {
     );
   });
 
+  it("bounds the adapter names in the compact status line", async () => {
+    const fixture = await createFixture();
+    const adapters = Object.fromEntries(
+      ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"].map((name) => [
+        name,
+        { local: null, global: null },
+      ]),
+    );
+    await writeSettings(fixture, { version: 1, skills: { adapters } }, null);
+
+    const api = createFakeApi(() => undefined);
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createFakeContext(fixture.cwd, true);
+    const status = await runCommand(api, ctx, "status");
+
+    assert.match(
+      status,
+      /Adapters: alpha, beta, delta, epsilon, eta, \+2 more \(7 declared\)/,
+      "status shows at most five adapter names plus the remaining count",
+    );
+    assert.ok(!status.includes("gamma"), "status omits adapter names beyond the bound");
+    assert.ok(!status.includes("zeta"), "status omits adapter names beyond the bound");
+  });
+
+  it("renders recorded and current skill diagnostics in explain", async () => {
+    const fixture = await createFixture();
+    await writeSettings(
+      fixture,
+      {
+        version: 1,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the settings value uses the documented environment form.
+        skills: { adapters: { claude: { global: "${STACKED_CONTEXT_MISSING_DIR}/skills" } } },
+      },
+      null,
+    );
+
+    const api = createFakeApi(() => undefined);
+    extension(api as unknown as ExtensionAPI);
+    const ctx = createFakeContext(fixture.cwd, true);
+    await api.emit("resources_discover", { cwd: fixture.cwd, reason: "startup" }, ctx);
+
+    const explain = await runCommand(api, ctx, "explain C/D/file.py");
+    assert.match(explain, /skills pass skills#\d+ \(generation 0\):/);
+    assert.match(explain, /\[warning\] source-environment-missing:/);
+    assert.match(explain, /discovery diagnostics:/);
+
+    const freshApi = createFakeApi(() => undefined);
+    extension(freshApi as unknown as ExtensionAPI);
+    const fresh = await runCommand(
+      freshApi,
+      createFakeContext(fixture.cwd, true),
+      "explain C/D/file.py",
+    );
+    assert.match(fresh, /none recorded on this branch/);
+    assert.match(
+      fresh,
+      /discovery diagnostics:\n\s+\[info\] /,
+      "explain keeps the diagnostics from its own skill discovery pass",
+    );
+    assert.match(fresh, /\[warning\] source-environment-missing:/);
+  });
+
   it("bounds recorded diagnostic summaries in status", async () => {
     const fixture = await createFixture();
     await writeSettings(fixture, { version: 1, rules: { maxBundleBytes: 1 } }, null);

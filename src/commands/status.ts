@@ -24,6 +24,9 @@ export interface OperationsContext {
   isProjectTrusted(): boolean;
 }
 
+/** Declared adapter names named before status switches to a remaining count. */
+const STATUS_ADAPTER_NAME_LIMIT = 5;
+
 /** Diagnostics shown per recorded pass in the compact status summary. */
 const DIAGNOSTIC_SECTION_LIMIT = 3;
 
@@ -142,7 +145,11 @@ function describeDeclaredAdapters(config: EffectiveConfig): string {
   if (names.length === 0) {
     return "none declared";
   }
-  return `${names.join(", ")} (${names.length} declared)`;
+  const shown = names.slice(0, STATUS_ADAPTER_NAME_LIMIT);
+  const remaining = names.length - shown.length;
+  return `${shown.join(", ")}${remaining > 0 ? `, +${remaining} more` : ""} (${
+    names.length
+  } declared)`;
 }
 
 function activeRuleSourceCount(state: RuleState): number {
@@ -240,6 +247,7 @@ export function formatValue(value: unknown): string {
 /** Resource names used by explain's recorded-diagnostics section. */
 export const EXPLAIN_DIAGNOSTIC_RESOURCES: readonly DiagnosticResource[] = [
   "configuration",
+  "skills",
   "instructions",
   "rules",
 ];

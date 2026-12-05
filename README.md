@@ -264,7 +264,7 @@ It is a compact operational summary:
 - Session cwd, workspace root, and matched root marker.
 - Project trust, including that an untrusted project's settings are ignored.
 - Resource enablement for skills, instructions, and rules, and whether warning notifications are shown.
-- Standard Agent Skills channel state and the declared adapter names or count.
+- Standard Agent Skills channel state and at most five declared adapter names with a remaining count.
 - Discovered skill-root, instruction-source, and active rule scope counts.
 - At most nine actionable diagnostics from the current configuration and skill passes and the latest recorded instruction and rule passes.
 
@@ -276,12 +276,12 @@ Use `/stacked-context explain <path>` for per-target detail.
 `/stacked-context explain <path>` resolves a file or directory against the session cwd and reports, without modifying context or reading unrelated session content:
 
 - Canonical target, target kind, session cwd, workspace root, and root marker.
-- The standard Agent Skills channels with provenance, the discovered skill roots, and every declared adapter channel value with provenance, including disabled channels.
+- The standard Agent Skills channels with provenance, the discovered skill roots with their discovery diagnostics, and every declared adapter channel value with provenance, including disabled channels.
 - The instruction candidate chain from cwd to the target directory, with native entries marked as excluded.
 - Selected instruction sources, scope labels, content hashes, revisions, and whether each snapshot is visible or recoverable.
 - The rule scope, stable scope reference, active bundle hash, sources, activation and pointer state, and budget.
 - Recovery instructions for pruned rule bodies through `stacked_context_rules` and the stable scope reference.
-- Recorded warning and error snapshots for configuration, instructions, and rules.
+- Recorded warning and error snapshots for configuration, skills, instructions, and rules.
 
 Explain prints effective channel values and provenance because it owns source detail; neither command rewrites a configured value.
 

@@ -83,8 +83,12 @@ export async function buildExplainReport(
     )}]`,
   );
 
+  const skillDiscovery = config.skills.enabled
+    ? await discoverSkillRoots({ cwd, config })
+    : undefined;
+
   lines.push("");
-  await appendAgentSkillsExplanation(lines, cwd, config, detail.provenance);
+  appendAgentSkillsExplanation(lines, config, detail.provenance, skillDiscovery);
   lines.push("");
   await appendInstructionExplanation(
     lines,
@@ -278,19 +282,18 @@ async function isDirectory(target: string): Promise<boolean> {
  * Skills channels, the discovered skill roots, and every declared adapter
  * channel with its provenance. No raw layer value is printed here either.
  */
-async function appendAgentSkillsExplanation(
+function appendAgentSkillsExplanation(
   lines: string[],
-  cwd: string,
   config: EffectiveConfig,
   provenance: Record<string, string>,
-): Promise<void> {
+  discovery: Awaited<ReturnType<typeof discoverSkillRoots>> | undefined,
+): void {
   lines.push("Agent Skills and adapters:");
   for (const channel of AGENT_SKILLS_CHANNELS) {
     const field = `skills.agentSkills.${channel.key}`;
     const state = config.skills.agentSkills[channel.key] ? "on" : "off";
     lines.push(`  ${channel.label}: ${state} [${provenanceLabel(provenance[field] ?? "default")}]`);
   }
-  const discovery = config.skills.enabled ? await discoverSkillRoots({ cwd, config }) : undefined;
   if (discovery === undefined) {
     lines.push("  discovered roots: skipped (skills disabled)");
   } else if (discovery.skillPaths.length === 0) {
@@ -300,6 +303,12 @@ async function appendAgentSkillsExplanation(
     for (const skillPath of discovery.skillPaths) {
       lines.push(`    ${skillPath}`);
     }
+  }
+  if (discovery !== undefined && discovery.diagnostics.length > 0) {
+    // This pass is explain's own discovery, so its diagnostics must be visible
+    // even when nothing recorded them on the branch yet.
+    lines.push("  discovery diagnostics:");
+    appendDiagnostics(lines, discovery.diagnostics);
   }
 
   const names = Object.keys(config.skills.adapters).sort();
